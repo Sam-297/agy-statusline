@@ -1,22 +1,14 @@
 node_modules/
+coverage/
 .DS_Store
 *.log
-coverage/
 
-# AI Agent custom rules & docs
+# Local notes
 .agents/
-ARCHITECTURE.md
-progress.md
-build_plan.md
-payload_verification.md
 
-# Temp screenshot files
-*.ans
-dummy.json
-screenshot.js
-freeze
-freeze.tar.gz
-freeze_*/
-scripts/captures/
+# Build and release outputs
 src/core/run.bundle.js
 *.tgz
+
+# Local agy payload captures (scripts/capture-payload.mjs)
+scripts/captures/
