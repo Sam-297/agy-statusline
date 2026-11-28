@@ -38,3 +38,20 @@ test('renderFromInput uses CRLF on windows', async () => {
     'a\r\nb'
   );
 });
+
+test('renderFromInput: update notice goes on a second, dim, width-limited line', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-run-'));
+  const configPath = path.join(dir, 'config.mjs');
+  fs.writeFileSync(configPath, "export default { segments: [() => 'line'] };");
+  const notice = () => 'x'.repeat(200);
+  const out = await renderFromInput('{"terminal_width": 40}', {
+    configPath,
+    notice,
+    platform: 'linux',
+  });
+  const [first, second] = stripAnsi(out).split('\n');
+  assert.strictEqual(first, 'line');
+  assert.strictEqual(second.length, 38);
+  const off = await renderFromInput('{}', { configPath, notice: () => '', platform: 'linux' });
+  assert.strictEqual(stripAnsi(off), 'line');
+});

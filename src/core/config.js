@@ -24,6 +24,28 @@ export async function loadTheme(name) {
   return importDefault(path.join(THEMES_DIR, `${name}.js`));
 }
 
+// Unknown keys are allowed (1.x configs have extras); near-misses of these get a warning.
+export const OPTIONS = {
+  gitChanges: { values: ['unstaged', 'all', 'off'], default: 'unstaged' },
+  updateCheck: { values: [true, false], default: true },
+};
+
+function validateOptions(merged, warnings) {
+  const out = {};
+  const squash = (k) => k.toLowerCase().replace(/[^a-z]/g, '');
+  for (const key of Object.keys(merged)) {
+    const known = Object.keys(OPTIONS).find((o) => o !== key && squash(o) === squash(key));
+    if (known) warnings.push(`unknown option "${key}" (did you mean "${known}"?)`);
+  }
+  for (const [key, { values, default: def }] of Object.entries(OPTIONS)) {
+    out[key] = def;
+    if (merged[key] === undefined) continue;
+    if (values.includes(merged[key])) out[key] = merged[key];
+    else warnings.push(`${key} must be ${values.map((v) => JSON.stringify(v)).join(' / ')}`);
+  }
+  return out;
+}
+
 export async function resolveConfig(user, warnings = []) {
   let themeName = user.theme ?? DEFAULT_THEME;
   let theme = await loadTheme(themeName);
@@ -52,7 +74,8 @@ export async function resolveConfig(user, warnings = []) {
   }
 
   const separator = typeof merged.separator === 'string' ? merged.separator : colors.dim(' | ');
-  return { ...merged, theme: themeName, separator, segments: valid, warnings };
+  const options = validateOptions(merged, warnings);
+  return { ...merged, ...options, theme: themeName, separator, segments: valid, warnings };
 }
 
 export async function loadConfig(configPath) {
@@ -79,6 +102,8 @@ export default {
   // Override the theme's layout, e.g.:
   // segments: ['model', 'cwd_branch', 'context', 'quota_gemini'],
   // separator: ' | ',
+  // gitChanges: 'unstaged', // changed lines after the branch: 'unstaged' | 'all' (until commit) | 'off'
+  // updateCheck: true, // daily check for a new agy-statusline release
 };
 `;
 }

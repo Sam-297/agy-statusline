@@ -4,6 +4,8 @@ How agy actually runs a `statusLine` command and what it sends. Everything here 
 
 If you change behavior based on this doc, re-verify it first: agy updates itself silently (it went 1.2.3 → 1.2.10 during the session).
 
+**Re-checked on 2026-11-28 against agy 1.5.19 on WSL2 Ubuntu** (startup, one prompt, a resize, Shift+Tab cycling). Invocation (`sh -c`), timing, and the payload schema are unchanged except for the 1.5 notes below. Fixture: `linux-1.5.19-auto.json`. Windows (still agy 1.4.12 there) was checked for the 2.1 changes: two-line output, and replacing the package while agy refreshes (no `⚠ Statusline Error`).
+
 ## Configuration
 
 `~/.gemini/antigravity-cli/settings.json` (Windows: `%USERPROFILE%\.gemini\antigravity-cli\settings.json`):
@@ -56,12 +58,12 @@ Windows with an `sh` on PATH (Git Bash etc.) likely goes through `sh -c` like Li
 | `workspace.current_dir`, `workspace.project_dir` | string | |
 | `session_id`, `conversation_id` | uuid, or `""` at startup | identical values |
 | `transcript_path` | path to `transcript.jsonl` | |
-| `model` | `null` at startup, then `{ id, display_name }` | e.g. `"Claude Opus 4.6 (Thinking)"` |
+| `model` | `null` at startup, then `{ id, display_name, effort? }` | e.g. `"Claude Opus 4.6 (Thinking)"`. 1.5.19: never `null`, and `display_name` is there from the first call. `effort` (e.g. `"xhigh"`) shows up a moment later |
 | `version` | `"1.2.3"`, `""` at startup | agy version |
 | `product` | `"antigravity"` | |
 | `agent_state` | `authenticating` → `initializing` → `idle` / `working` | |
 | `context_window.total_input_tokens` / `total_output_tokens` | number | cumulative |
-| `context_window.context_window_size` | `250000` | `0` at startup |
+| `context_window.context_window_size` | `250000`, `1048576` for Gemini 4 (1.5.19) | `0` at startup |
 | `context_window.used_percentage` / `remaining_percentage` | float | |
 | `context_window.current_usage` | `null`, or `{ input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens }` | last turn |
 | `exceeds_200k_tokens` | `null` at startup, then bool | |
@@ -70,9 +72,12 @@ Windows with an `sh` on PATH (Git Bash etc.) likely goes through `sh -c` like Li
 | `email` | the account email | personal data. Don't show it by default or in screenshots |
 | `sandbox.enabled` | bool | |
 | `terminal_width` | number | updates on resize |
+| `cycle_mode` | `"plan"` / `"accept-edits"` / `"auto"` | **new in 1.5.** The Shift+Tab mode. Shift+Tab cycles auto → plan → default → accept-edits. **The default mode (agy asks before acting) omits the field**, and so do the first few startup calls |
 | `vcs` | `{ "type": "git" }` | **only present inside a repo. No branch name.** There is **no `git` object** anymore |
 
 Not observed but present as types in the agy binary (probably omitted when empty): `StatusLineCost`, `StatusLineVim`, `StatusLineSubagent`, `StatusLineAgent`, `StatusLineBattle`. Don't build on them until they have been seen in a payload.
+
+agy sends no diff stats either. The `git_changes` segment runs `git --no-optional-locks diff --numstat` itself, cached for 2 s; measured on 2026-11-28: under 10 ms on Linux, and a Windows render goes from ~78 ms to ~145 ms on the refreshes that run git.
 
 Fields v1 relied on that **don't exist** anymore: `git.branch`, `git.cwd`, `artifact_count`, `tool_confirmation_pending` (the last two may have been dropped since 1.0.10).
 

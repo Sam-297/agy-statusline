@@ -19,6 +19,7 @@ function writeConfig(source) {
 
 test('listThemes lists the built-ins', () => {
   assert.deepStrictEqual(listThemes(), [
+    'classic',
     'cyberpunk',
     'dashboard',
     'default',
@@ -81,4 +82,28 @@ test('defaultConfigSource is a loadable config', async () => {
   const c = await loadConfig(writeConfig(defaultConfigSource('dashboard')));
   assert.strictEqual(c.theme, 'dashboard');
   assert.deepStrictEqual(c.warnings, []);
+});
+
+test('gitChanges / updateCheck: defaults, valid values, and visible mistakes', async () => {
+  const base = await resolveConfig({});
+  assert.strictEqual(base.gitChanges, 'unstaged');
+  assert.strictEqual(base.updateCheck, true);
+  assert.deepStrictEqual(base.warnings, []);
+
+  const set = await resolveConfig({ gitChanges: 'all', updateCheck: false });
+  assert.strictEqual(set.gitChanges, 'all');
+  assert.strictEqual(set.updateCheck, false);
+  assert.deepStrictEqual(set.warnings, []);
+
+  const bad = await resolveConfig({ gitChanges: 'none', updateCheck: 'no', gitchanges: 'off' });
+  assert.strictEqual(bad.gitChanges, 'unstaged');
+  assert.strictEqual(bad.updateCheck, true);
+  assert.deepStrictEqual(bad.warnings, [
+    'unknown option "gitchanges" (did you mean "gitChanges"?)',
+    'gitChanges must be "unstaged" / "all" / "off"',
+    'updateCheck must be true / false',
+  ]);
+
+  // Old 1.x configs may carry other keys: no warning for those.
+  assert.deepStrictEqual((await resolveConfig({ name: 'mine', colors: {} })).warnings, []);
 });

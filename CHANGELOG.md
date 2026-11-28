@@ -1,5 +1,33 @@
 # Changelog
 
+## 2.1.0 (2026-11-29)
+
+Checked against agy 1.5.19 on Linux and agy 1.4.12 on Windows.
+
+### New default look
+
+The `default` theme has a new look:
+
+```
+Gemini 4 Hydrogen (XHigh) | agy-statusline@main (+54 -6) | 97k/1m (9%) | G·5h 5% @00:02 | G·7d 3% @Sat Dec 5, 19:02 | v1.5.19
+```
+
+- Quota shows only the pool the current model uses (`G` = Gemini, `3P` = Claude/GPT), split into 5h and 7d. Both pools show when the model is unknown.
+- Uncommitted changed lines after the branch, `(+54 -6)`: edits you haven't `git add`ed yet. `gitChanges: 'all'` counts until you commit, `'off'` turns it off.
+- Token counts read `97k/1m`, and the weekly reset reads `@Sat Dec 5, 19:02`. This changes the `context` segment in every theme that uses it.
+- **Want the old look back?** `agy-statusline theme classic`.
+
+### Updates
+
+- New `agy-statusline update` command: reinstalls from the latest GitHub release. It refuses to touch a git checkout (`npm link` setups) and says to `git pull` instead.
+- Once a day, a background process checks GitHub for a new release. It never slows the status line. When one is out, a dim second line says so: `↑ agy-statusline 2.2.0 available · run "agy-statusline update" (or ask agy to run it)`. Turn it off with `updateCheck: false` or the `AGY_STATUSLINE_NO_UPDATE_CHECK` env var.
+
+### Also
+
+- New segments: `quota_5h`, `quota_7d`, `git_changes`, and `mode` (agy 1.5's Shift+Tab mode: `plan` / `accept edits` / `auto`; hidden in agy's default mode, where agy doesn't send it). `mode` isn't in any theme, since agy shows the mode itself.
+- Config typos in the new options (`gitchanges`, `gitChanges: 'none'`) show as a `⚠` in the line.
+- New `utils`: `format.formatTokens`, `format.formatDateTime`, `data.getProvider`, `options`. `formatNumber` is unchanged.
+
 ## 2.0.0 (2026-09-25)
 
 A rebuild based on how agy 1.2.x actually behaves, measured on Linux and native Windows ([docs/agy-contract.md](docs/agy-contract.md)). Details and reasoning: [docs/audit.md](docs/audit.md).

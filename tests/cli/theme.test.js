@@ -51,13 +51,17 @@ test('setTheme on a legacy config backs it up first', async () => {
 test('setTheme rejects unknown names and lists the valid ones', async () => {
   const ctx = io();
   assert.strictEqual(await setTheme('nope', ctx), 1);
-  assert.match(ctx.lines.join('\n'), /Unknown theme "nope"\. Available: cyberpunk, dashboard/);
+  assert.match(
+    ctx.lines.join('\n'),
+    /Unknown theme "nope"\. Available: classic, cyberpunk, dashboard/
+  );
 });
 
 test('printThemes lists all themes', () => {
   const ctx = io();
   assert.strictEqual(printThemes(ctx), 0);
   assert.deepStrictEqual(ctx.lines, [
+    'classic',
     'cyberpunk',
     'dashboard',
     'default',
@@ -74,7 +78,7 @@ test('preview renders every theme with the sample payload', async () => {
   assert.strictEqual(await preview(undefined, ctx), 0);
   const text = stripAnsi(ctx.lines.join('\n'));
   for (const t of ['default', 'dashboard', 'retro']) assert.ok(text.includes(t));
-  assert.match(text, /Gemini 3\.1 Pro/);
+  assert.match(text, /Gemini 4 Hydrogen/);
   assert.ok(!text.includes('user@example.com'));
 });
 
