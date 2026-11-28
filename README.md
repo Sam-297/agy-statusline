@@ -9,7 +9,7 @@ agy's built-in status line shows the model name. `agy-statusline` shows what you
 
 - **Fast:** ~20 ms on top of Node's own startup, and zero runtime dependencies.
 - **Works on Linux, macOS and Windows** (PowerShell or cmd).
-- **Eight themes** built in (including powerline and a quota-focused one), and a config that's plain JavaScript when you want more.
+- **Nine themes** built in (including powerline and a quota-focused one), and a config that's plain JavaScript when you want more.
 - **Never gets in agy's way:** a slow or broken segment shows an inline marker instead of breaking the line.
 
 ## Install
@@ -21,7 +21,9 @@ npm i -g https://github.com/Sam-297/agy-statusline/releases/latest/download/agy-
 agy-statusline install
 ```
 
-Restart agy. `install` points agy's `statusLine` setting at `agy-statusline` and remembers what was there before. Run the same `npm i -g …` line again to update to the latest release.
+Restart agy. `install` points agy's `statusLine` setting at `agy-statusline` and remembers what was there before.
+
+**Update:** `agy-statusline update` (in PowerShell: `agy-statusline.cmd update`), or ask agy to run it. Rerunning the `npm i -g …` line above does the same. Once a day, agy-statusline checks GitHub in the background for a new release and shows a second line when there is one. Turn that off with `updateCheck: false` in your config.
 
 **Uninstall:** `agy-statusline uninstall`, then `npm rm -g @sam-297/agy-statusline`.
 
@@ -55,6 +57,10 @@ Want your own layout? See the **[Themes & Customization guide](themes/README.md)
 ## How it works
 
 agy runs the status line command on every refresh and pipes session JSON (model, context window, quota, …) to it on stdin. What agy sends and how it runs the command on each OS is documented in [docs/agy-contract.md](docs/agy-contract.md).
+
+## Credits
+
+The default theme's look is inspired by [daniel3303/ClaudeCodeStatusLine](https://github.com/daniel3303/ClaudeCodeStatusLine), a status line for Claude Code.
 
 ## License
 

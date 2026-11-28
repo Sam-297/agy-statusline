@@ -18,8 +18,16 @@ export function maxWidthFor(payload) {
   return (typeof w === 'number' && w > 0 ? w : 80) - 2;
 }
 
-export function makeUtils(maxWidth) {
+function optionsFrom(config) {
   return {
+    gitChanges: config?.gitChanges ?? 'unstaged',
+    updateCheck: config?.updateCheck ?? true,
+  };
+}
+
+export function makeUtils(maxWidth, config) {
+  return {
+    options: optionsFrom(config),
     colors,
     formatNumber: format.formatNumber,
     format,
@@ -40,7 +48,8 @@ function toItem(segment, index) {
   }
   if (segment && typeof segment.render === 'function') {
     const priority = Number.isFinite(segment.priority) ? segment.priority : CUSTOM_PRIORITY;
-    return { name: segment.name || 'custom', priority, render: segment.render, index };
+    const attach = segment.attach === true;
+    return { name: segment.name || 'custom', priority, render: segment.render, index, attach };
   }
   return null;
 }
@@ -80,7 +89,7 @@ export async function renderStatusLine(
   { env = process.env, timeoutMs = SEGMENT_TIMEOUT_MS } = {}
 ) {
   const maxWidth = maxWidthFor(payload);
-  const utils = makeUtils(maxWidth);
+  const utils = makeUtils(maxWidth, config);
   const separator = typeof config.separator === 'string' ? config.separator : colors.dim(' | ');
 
   const seen = new Set(); // aliases can name one built-in twice (1.x quota_anthropic + quota_openai)
@@ -101,7 +110,9 @@ export async function renderStatusLine(
     });
   }
 
-  const join = (list) => list.map((item) => item.text).join(separator);
+  // `attach` joins with a space: `demo@main (+3 -1)`
+  const join = (list) =>
+    list.map((item, i) => (i === 0 ? '' : item.attach ? ' ' : separator) + item.text).join('');
   if (!separator.includes('\n')) {
     while (rendered.length > 1 && displayWidth(join(rendered)) > maxWidth) {
       rendered.splice(pickDrop(rendered), 1);

@@ -2,7 +2,10 @@
 import path from 'node:path';
 import { parsePayload } from './parser.js';
 import { loadConfig } from './config.js';
-import { renderStatusLine } from './renderer.js';
+import { renderStatusLine, maxWidthFor } from './renderer.js';
+import { updateNotice } from './update.js';
+import colors from './colors.js';
+import { stripAnsi, truncate } from './width.js';
 import { getConfigDir } from './utils.js';
 
 export const STDIN_TIMEOUT_MS = 1000;
@@ -36,12 +39,26 @@ export async function renderFromInput(
     configPath = path.join(getConfigDir(), 'config.mjs'),
     env = process.env,
     platform = process.platform,
+    notice = updateNotice,
   } = {}
 ) {
   let output = '';
   try {
     const payload = parsePayload(input);
-    if (payload) output = await renderStatusLine(payload, await loadConfig(configPath), { env });
+    if (payload) {
+      const config = await loadConfig(configPath);
+      output = await renderStatusLine(payload, config, { env });
+      const text = notice({
+        configDir: path.dirname(configPath),
+        enabled: config.updateCheck,
+        env,
+      });
+      if (text) {
+        const width = maxWidthFor(payload);
+        const line = Number.isFinite(width) ? truncate(colors.dim(text), width) : colors.dim(text);
+        output += '\n' + (env.NO_COLOR ? stripAnsi(line) : line);
+      }
+    }
   } catch (err) {
     output = `⚠ agy-statusline: ${err?.message ?? err}`;
   }

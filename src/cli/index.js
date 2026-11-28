@@ -4,6 +4,7 @@ import path from 'node:path';
 import url from 'node:url';
 import { install, uninstall } from './install.js';
 import { setTheme, printThemes, preview } from './theme.js';
+import { update, backgroundCheck } from './update.js';
 import { getConfigDir } from '../core/utils.js';
 
 function defaultIo() {
@@ -34,6 +35,7 @@ Usage:
   agy-statusline theme <name>     Switch theme
   agy-statusline themes           List themes
   agy-statusline preview [name]   Show themes rendered with sample data
+  agy-statusline update           Install the latest release from GitHub
   agy-statusline --version
 
 agy runs it with session JSON on stdin. Your config: ${path.join(io.configDir, 'config.mjs')}`;
@@ -55,6 +57,10 @@ export async function runCli(args, io = defaultIo()) {
       return printThemes(io);
     case 'preview':
       return preview(arg, io);
+    case 'update':
+      return update(io);
+    case '__update-check': // background process started by render mode (src/core/update.js)
+      return backgroundCheck(io);
     case '-v':
     case '--version':
       io.out(version());

@@ -137,3 +137,14 @@ test('two aliases of the same built-in render it once (1.x quota_anthropic + quo
   const out = await render(p, { separator: ' | ', segments: ['quota_anthropic', 'quota_openai'] });
   assert.strictEqual(out, '3P·5h 50%');
 });
+
+test('an attach segment joins its neighbor with a space, not the separator', async () => {
+  const out = await render(
+    { model: { display_name: 'M' }, version: '1' },
+    {
+      separator: ' | ',
+      segments: ['model', { render: () => '(+1 -2)', attach: true }, 'version'],
+    }
+  );
+  assert.strictEqual(out, 'M (+1 -2) | v1');
+});

@@ -1,6 +1,24 @@
 import colors from './colors.js';
-import { getModel, getBranch, getCwdName, getContext, getQuota } from './data.js';
-import { formatNumber, pctColor, bar, formatTime, formatDayTime } from './format.js';
+import {
+  getModel,
+  getMode,
+  getBranch,
+  getCwd,
+  getCwdName,
+  getContext,
+  getQuota,
+  getProvider,
+  readGitChanges,
+} from './data.js';
+import {
+  formatNumber,
+  formatTokens,
+  pctColor,
+  bar,
+  formatTime,
+  formatDayTime,
+  formatDateTime,
+} from './format.js';
 
 function quota(payload, provider, label, labelColor) {
   const q = getQuota(payload, provider);
@@ -14,8 +32,46 @@ function quota(payload, provider, label, labelColor) {
   return `${labelColor(label)}${colors.dim('·')}${parts.join(colors.dim(', '))}`;
 }
 
+// The current model's pool, e.g. `G·5h 12% @14:00`; both pools if the model is unknown.
+const POOLS = {
+  gemini: { label: 'G', color: colors.googleBlue },
+  '3p': { label: '3P', color: colors.claudeOrange },
+};
+function quotaWindow(payload, key, tag, fmt) {
+  const provider = getProvider(payload);
+  return (provider ? [provider] : ['gemini', '3p'])
+    .map((name) => {
+      const b = getQuota(payload, name)?.[key];
+      if (!b) return null;
+      const { label, color } = POOLS[name];
+      return (
+        `${color(label)}${colors.dim('·')}${colors.white(tag)} ${pctColor(b.usedPct)(`${b.usedPct}%`)}` +
+        (b.resetAt ? ` ${colors.dim('@' + fmt(b.resetAt))}` : '')
+      );
+    })
+    .filter(Boolean)
+    .join(colors.dim(', '));
+}
+
+async function gitChanges(payload, utils) {
+  const mode = utils?.options?.gitChanges ?? 'unstaged';
+  if (mode === 'off') return '';
+  if (payload?.vcs?.type && payload.vcs.type !== 'git') return '';
+  const c = await readGitChanges(getCwd(payload), mode);
+  if (!c || c.added + c.removed === 0) return '';
+  return `${colors.dim('(')}${colors.green(`+${c.added}`)} ${colors.red(`-${c.removed}`)}${colors.dim(')')}`;
+}
+
+const MODE_COLORS = { plan: colors.cyan, 'accept-edits': colors.yellow, auto: colors.orange };
+function mode(payload) {
+  const m = getMode(payload);
+  if (!m) return '';
+  const color = Object.hasOwn(MODE_COLORS, m) ? MODE_COLORS[m] : colors.purple;
+  return color(m.replace(/[-_]+/g, ' '));
+}
+
 const str = (v) => (typeof v === 'string' && v ? v : null);
-const def = (priority, render) => ({ priority, render });
+const def = (priority, render, extra) => ({ priority, render, ...extra });
 
 // priority: higher = kept longer when the line is too wide.
 export const SEGMENTS = {
@@ -24,7 +80,7 @@ export const SEGMENTS = {
     const c = getContext(p);
     if (!c) return '';
     const pct = Math.round(c.pct);
-    return `${colors.orange(`${formatNumber(c.used)}/${formatNumber(c.total)}`)} ${colors.dim('(')}${pctColor(pct)(`${pct}%`)}${colors.dim(')')}`;
+    return `${colors.orange(`${formatTokens(c.used)}/${formatTokens(c.total)}`)} ${colors.dim('(')}${pctColor(pct)(`${pct}%`)}${colors.dim(')')}`;
   }),
   context_bar: def(8, (p) => {
     const c = getContext(p);
@@ -32,6 +88,8 @@ export const SEGMENTS = {
       ? `${colors.dim('[')}${bar(c.pct, 10)}${colors.dim(']')} ${pctColor(c.pct)(`${Math.round(c.pct)}%`)}`
       : '';
   }),
+  quota_5h: def(8, (p) => quotaWindow(p, 'h5', '5h', formatTime)),
+  quota_7d: def(6, (p) => quotaWindow(p, 'weekly', '7d', formatDateTime)),
   quota_gemini: def(8, (p) => quota(p, 'gemini', 'G', colors.googleBlue)),
   quota_3p: def(7, (p) => quota(p, '3p', '3P', colors.claudeOrange)),
   cwd_branch: def(6, (p) => {
@@ -39,8 +97,10 @@ export const SEGMENTS = {
     const cwd = colors.cyan(getCwdName(p));
     return branch ? `${cwd}${colors.dim('@')}${colors.green(branch)}` : cwd;
   }),
+  git_changes: def(4, gitChanges, { attach: true }),
   cwd: def(5, (p) => colors.cyan(getCwdName(p))),
   branch: def(5, (p) => (getBranch(p) ? colors.green(getBranch(p)) : '')),
+  mode: def(4, mode),
   agent_state: def(4, (p) => (str(p?.agent_state) ? colors.purple(p.agent_state) : '')),
   exceeds_200k: def(4, (p) => (p?.exceeds_200k_tokens === true ? colors.red('⚠ >200k') : '')),
   sandbox: def(3, (p) => (p?.sandbox?.enabled === true ? '🔒' : '')),
@@ -93,6 +153,7 @@ const PAYLOAD_KEYS = new Set([
   'email',
   'terminal_width',
   'vcs',
+  'cycle_mode',
 ]);
 const BLOCKED = new Set(['__proto__', 'prototype', 'constructor']);
 

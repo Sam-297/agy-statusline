@@ -8,10 +8,10 @@ import { fixture, FIXTURES } from '../helpers.js';
 const plain = (name, payload) => stripAnsi(resolveSegment(name).render(payload));
 const active = fixture('linux-git-active');
 
-test('every built-in renders a string for every real fixture and for {}', () => {
+test('every built-in renders a string for every real fixture and for {}', async () => {
   for (const name of Object.keys(SEGMENTS)) {
     for (const f of [...FIXTURES.map(fixture), {}]) {
-      const out = SEGMENTS[name].render(f);
+      const out = await SEGMENTS[name].render(f, { options: { gitChanges: 'off' } });
       assert.strictEqual(typeof out, 'string', `${name} returned ${typeof out}`);
       assert.ok(!/undefined|NaN|\[object/.test(out), `${name} rendered junk: ${out}`);
     }
@@ -22,7 +22,7 @@ test('model / version / context', () => {
   assert.strictEqual(plain('model', active), 'Claude Opus 4.6 (Thinking)');
   assert.strictEqual(plain('version', active), `v${active.version}`);
   assert.strictEqual(plain('version', { version: '' }), '');
-  assert.match(plain('context', active), /^21\.4k\/250k \(9%\)$/);
+  assert.match(plain('context', active), /^21k\/250k \(9%\)$/);
   assert.strictEqual(plain('context', fixture('linux-startup')), '');
   assert.match(plain('context_bar', active), /^\[█░{9}\] 9%$/);
 });
@@ -68,4 +68,42 @@ test('aliases and payload paths resolve; typos do not', () => {
 
 test('email_masked copes with an empty local part', () => {
   assert.strictEqual(plain('email_masked', { email: '@example.com' }), '***@example.com');
+});
+
+test('mode shows agy 1.5 cycle_mode (Shift+Tab) and hides when absent', () => {
+  assert.strictEqual(plain('mode', fixture('linux-1.5.19-auto')), 'auto');
+  assert.strictEqual(plain('mode', { cycle_mode: 'plan' }), 'plan');
+  assert.strictEqual(plain('mode', { cycle_mode: 'accept-edits' }), 'accept edits');
+  assert.strictEqual(plain('mode', { cycle_mode: 'some-new-mode' }), 'some new mode');
+  assert.strictEqual(plain('mode', {}), '');
+  assert.strictEqual(plain('mode', { cycle_mode: 42 }), '');
+  assert.strictEqual(plain('mode', { cycle_mode: 'constructor' }), 'constructor');
+  assert.strictEqual(plain('mode', fixture('linux-git-active')), '');
+});
+
+test('quota_5h / quota_7d: current pool with G/3P label, both when the model is unknown', () => {
+  const g = fixture('linux-1.5.19-auto');
+  assert.strictEqual(plain('quota_5h', g).replace(/@\S+/, '@T'), 'G·5h 0% @T');
+  assert.match(plain('quota_7d', g), /^G·7d 0% @\w{3} \w{3} \d{1,2}, \d\d:\d\d$/);
+  const claude = { ...g, model: { id: 'Claude Opus 4.6', display_name: 'Claude Opus 4.6' } };
+  assert.match(plain('quota_5h', claude), /^3P·5h 0% @/);
+  const unknown = { ...g, model: { id: 'Hydra', display_name: 'Hydra' } };
+  assert.match(plain('quota_5h', unknown), /^G·5h 0% @\d\d:\d\d, 3P·5h 0% @/);
+  assert.strictEqual(plain('quota_5h', { model: claude.model }), '');
+});
+
+test('git_changes: hidden when off, not git, or not a repo', async () => {
+  const seg = resolveSegment('git_changes');
+  assert.strictEqual(seg.attach, true);
+  const noRepo = { cwd: os.tmpdir() };
+  assert.strictEqual(await seg.render(noRepo, { options: { gitChanges: 'unstaged' } }), '');
+  assert.strictEqual(
+    await seg.render({ cwd: process.cwd() }, { options: { gitChanges: 'off' } }),
+    ''
+  );
+  assert.strictEqual(await seg.render({ cwd: process.cwd(), vcs: { type: 'hg' } }, {}), '');
+});
+
+test('context uses short token counts', () => {
+  assert.strictEqual(plain('context', fixture('linux-1.5.19-auto')), '16k/1m (2%)');
 });

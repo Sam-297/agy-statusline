@@ -32,3 +32,20 @@ export function formatTime(date) {
 export function formatDayTime(date) {
   return `${DAYS[date.getDay()]} ${formatTime(date)}`;
 }
+
+// 97412 -> '97k', 1048576 -> '1m'. Floors k so 999999 isn't '1000k'.
+export function formatTokens(num) {
+  if (!Number.isFinite(num)) return '0';
+  const sign = num < 0 ? '-' : '';
+  const abs = Math.abs(num);
+  if (abs >= 1e6) return sign + (abs / 1e6).toFixed(1).replace(/\.0$/, '') + 'm';
+  if (abs >= 1e3) return sign + Math.floor(abs / 1e3) + 'k';
+  return sign + String(Math.floor(abs));
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+// 'Sat Dec 5, 19:02'
+export function formatDateTime(date) {
+  return `${DAYS[date.getDay()]} ${MONTHS[date.getMonth()]} ${date.getDate()}, ${formatTime(date)}`;
+}

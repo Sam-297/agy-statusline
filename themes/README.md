@@ -13,6 +13,7 @@ agy picks up the change on its next refresh, so there's no need to restart.
 | Theme          |                                                                                             |
 | -------------- | ------------------------------------------------------------------------------------------- |
 | `default`      | ![default](../docs/theme_default.png)                                                       |
+| `classic`      | ![classic](../docs/theme_classic.png) (the 2.0 default: both quota pools)                   |
 | `progress-bar` | ![progress-bar](../docs/theme_progress-bar.png)                                             |
 | `elegant`      | ![elegant](../docs/theme_elegant.png)                                                       |
 | `quota`        | ![quota](../docs/theme_quota.png)                                                           |
@@ -42,6 +43,13 @@ export default {
 };
 ```
 
+### Options
+
+|               |                                                                                                                                                    |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gitChanges`  | The `(+54 -6)` after the branch. `'unstaged'` (default): edits not yet `git add`ed. `'all'`: everything not yet committed. `'off'`: never runs git |
+| `updateCheck` | `true` (default): check GitHub once a day and show a second line when a new release is out. `false`: never check                                   |
+
 If something in the config is wrong (unknown segment, syntax error), a yellow `⚠ …` shows up in the status line, telling you what.
 
 When the terminal is too narrow, the lowest-priority segments are dropped first. A single segment that's still too wide gets truncated with `…`. Multi-line layouts (a `'\n'` separator) truncate each line instead.
@@ -51,13 +59,17 @@ When the terminal is too narrow, the lowest-priority segments are dropped first.
 | Segment            | Shows                                                            | Priority |
 | ------------------ | ---------------------------------------------------------------- | -------- |
 | `model`            | Model name                                                       | 10       |
-| `context`          | Context used / size and % (`21.4k/250k (9%)`)                    | 9        |
+| `context`          | Context used / size and % (`21k/250k (9%)`)                      | 9        |
 | `context_bar`      | Context as a colored bar                                         | 8        |
+| `quota_5h`         | 5-hour quota of the current model's pool (`G·5h 12% @14:00`)     | 8        |
 | `quota_gemini`     | Gemini quota used, 5h and 7d, with reset times                   | 8        |
 | `quota_3p`         | Third-party (Claude/GPT) quota used, 5h and 7d, with reset times | 7        |
+| `quota_7d`         | Weekly quota of the current model's pool, with reset date        | 6        |
 | `cwd_branch`       | Folder name and git branch (`demo@main`)                         | 6        |
 | `cwd`              | Folder name (`~` for home)                                       | 5        |
 | `branch`           | Git branch                                                       | 5        |
+| `git_changes`      | Changed lines, `(+54 -6)`, joined to the segment before it       | 4        |
+| `mode`             | Shift+Tab mode: `plan` / `accept edits` / `auto` (agy 1.5+)      | 4        |
 | `agent_state`      | `idle` / `working` / …                                           | 4        |
 | `flags`            | `sandbox` + `exceeds_200k` together                              | 4        |
 | `exceeds_200k`     | `⚠ >200k` when over 200k tokens                                  | 4        |
@@ -69,6 +81,8 @@ When the terminal is too narrow, the lowest-priority segments are dropped first.
 | `email_masked`     | `j***@example.com`                                               | 2        |
 | `email`            | Your full account email (think before screenshots)               | 2        |
 | `version`          | agy version                                                      | 1        |
+
+`quota_5h` / `quota_7d` pick the pool from the model name: `G` for Gemini, `3P` for Claude/GPT. They show both pools when the model is unknown.
 
 **Aliases** (from 1.x): `tokens` → `context`, `quota_anthropic` / `quota_openai` → `quota_3p`, `extras` → `flags`, `session_id` → `session_id_short`.
 
@@ -85,14 +99,18 @@ The second argument every custom segment receives:
 | `format.pctColor(pct)`                            | Returns the color function for a percentage (green → yellow → orange → red)                                                            |
 | `format.bar(pct, length?, { full?, empty? })`     | Colored progress bar                                                                                                                   |
 | `format.formatTime(date)` / `formatDayTime(date)` | `14:05` / `Mon 14:05`                                                                                                                  |
+| `format.formatDateTime(date)`                     | `Mon Dec 7, 14:05`                                                                                                                     |
+| `format.formatTokens(n)`                          | `97412` → `97k`, `1048576` → `1m`                                                                                                      |
 | `data.getModel(p)`                                | Model name or `null`                                                                                                                   |
 | `data.getCwd(p)`                                  | Working directory                                                                                                                      |
 | `data.getCwdName(p)`                              | Folder name for display (`~` for home)                                                                                                 |
 | `data.getBranch(p)`                               | Git branch or `null`                                                                                                                   |
 | `data.getContext(p)`                              | `{ used, total, pct }` or `null`                                                                                                       |
+| `data.getProvider(p)`                             | `'gemini'`, `'3p'` or `null`: the quota pool of the current model                                                                      |
 | `data.getQuota(p, 'gemini' \| '3p')`              | `{ h5, weekly }` with `{ usedPct, resetAt }` each, or `null`                                                                           |
 | `displayWidth(str)` / `truncate(str, width)`      | Terminal-column-aware (ANSI, emoji, CJK)                                                                                               |
 | `width`                                           | Columns available for the line                                                                                                         |
+| `options`                                         | Validated config options, e.g. `options.gitChanges`                                                                                    |
 
 The full payload agy sends: [docs/agy-contract.md](../docs/agy-contract.md#payload).
 
