@@ -1,9 +1,11 @@
 // Render mode: what agy runs. Always exits 0 and always prints one (possibly empty) line.
+import os from 'node:os';
 import path from 'node:path';
 import { parsePayload } from './parser.js';
 import { loadConfig } from './config.js';
 import { renderStatusLine, maxWidthFor } from './renderer.js';
-import { updateNotice } from './update.js';
+import { BIN_PATH, updateNotice } from './update.js';
+import { fixCommand as fixRegisteredCommand } from '../cli/install.js';
 import colors from './colors.js';
 import { stripAnsi, truncate } from './width.js';
 import { getConfigDir } from './utils.js';
@@ -33,6 +35,21 @@ export function readStdin(stream, timeoutMs = STDIN_TIMEOUT_MS) {
   });
 }
 
+function fixCommandHere() {
+  try {
+    return fixRegisteredCommand({
+      home: os.homedir(),
+      env: process.env,
+      platform: process.platform,
+      configDir: getConfigDir(),
+      scriptPath: BIN_PATH,
+      nodePath: process.execPath,
+    });
+  } catch {
+    return false;
+  }
+}
+
 export async function renderFromInput(
   input,
   {
@@ -40,6 +57,7 @@ export async function renderFromInput(
     env = process.env,
     platform = process.platform,
     notice = updateNotice,
+    fixCommand = fixCommandHere,
   } = {}
 ) {
   let output = '';
@@ -47,9 +65,9 @@ export async function renderFromInput(
     const payload = parsePayload(input);
     if (payload) {
       const config = await loadConfig(configPath);
-      // 2.1 and older registered a command without this (see WINDOWS_PREFIX in cli/install.js)
-      if (platform === 'win32' && !env.NoDefaultCurrentDirectoryInExePath) {
-        config.warnings.push('run "agy-statusline.cmd install" to finish the security update');
+      // not set by the command 2.1 registered (see WINDOWS_PREFIX in cli/install.js)
+      if (platform === 'win32' && !env.NoDefaultCurrentDirectoryInExePath && !fixCommand()) {
+        config.warnings.push('security fix: type !agy-statusline.cmd install');
       }
       output = await renderStatusLine(payload, config, { env });
       const text = notice({

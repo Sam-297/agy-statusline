@@ -10,6 +10,7 @@ import {
   agySettingsPath,
   findOnPath,
   WINDOWS_PREFIX,
+  fixCommand,
 } from '../../src/cli/install.js';
 import { tempDir } from '../helpers.js';
 
@@ -338,4 +339,35 @@ test('windows: the command 2.1 registered still counts as ours without the state
   assert.ok(readSettings(ctx).statusLine.command.startsWith(WINDOWS_PREFIX));
   assert.strictEqual(uninstall(ctx), 0); // must not bring the unsafe command back
   assert.strictEqual(readSettings(ctx).statusLine, undefined);
+});
+
+test('windows: fixCommand replaces the unsafe command 2.1 registered, and only that', () => {
+  const { ctx: make, logs } = sandbox();
+  const ctx = make({ platform: 'win32', scriptPath: 'C:\\npm\\bin\\agy-statusline' });
+  const file = agySettingsPath(ctx.home);
+  const setCommand = (command) =>
+    fs.writeFileSync(
+      file,
+      JSON.stringify({ model: 'x', statusLine: { type: 'command', command } })
+    );
+  assert.strictEqual(fixCommand(ctx), false); // agy has no settings at all
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+
+  setCommand('node C:/npm/bin/agy-statusline');
+  assert.strictEqual(fixCommand(ctx), true);
+  const safe = `${WINDOWS_PREFIX}node C:/npm/bin/agy-statusline`;
+  assert.strictEqual(readSettings(ctx).statusLine.command, safe);
+  assert.strictEqual(readSettings(ctx).model, 'x');
+
+  // already done, and agy just hasn't restarted yet: don't write on every refresh
+  fs.utimesSync(file, 1e9, 1e9);
+  assert.strictEqual(fixCommand(ctx), true);
+  assert.strictEqual(fs.statSync(file).mtimeMs, 1e12);
+
+  for (const content of ['{ broken', '[]', JSON.stringify({ statusLine: { command: 'other' } })]) {
+    fs.writeFileSync(file, content);
+    assert.strictEqual(fixCommand(ctx), false);
+    assert.strictEqual(fs.readFileSync(file, 'utf8'), content);
+  }
+  assert.deepStrictEqual(logs, []); // it runs while agy shows our output
 });

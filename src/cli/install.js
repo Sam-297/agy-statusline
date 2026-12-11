@@ -156,6 +156,17 @@ export function install({ home, env, platform, configDir, scriptPath, nodePath, 
   return 0;
 }
 
+// 2.1 registered a command without WINDOWS_PREFIX. Replaces it; true if agy's settings are fine
+// now. (A running agy keeps using the old one, but it has already started in this folder.)
+export function fixCommand(ctx) {
+  const { settings } = readSettings(agySettingsPath(ctx.home));
+  const { command } = chooseCommand(ctx);
+  const known = [readState(ctx.configDir)?.registered, command];
+  if (!command || !isOurs(settings?.statusLine, known)) return false;
+  if (settings.statusLine.command === command) return true;
+  return install({ ...ctx, out() {}, err() {} }) === 0;
+}
+
 export function uninstall({ home, env, platform, configDir, scriptPath, nodePath, out, err }) {
   const settingsPath = agySettingsPath(home);
   if (!fs.existsSync(settingsPath)) {

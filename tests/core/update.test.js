@@ -52,9 +52,9 @@ test('updateNotice: shows only for a newer cached release; starts a check when s
   );
   assert.match(
     updateNotice(opts),
-    /^↑ agy-statusline 2\.2\.0 available · run "agy-statusline update"/
+    /^↑ agy-statusline 2\.2\.0 available · type !agy-statusline update$/
   );
-  assert.match(updateNotice({ ...opts, platform: 'win32' }), /run "agy-statusline\.cmd update"/);
+  assert.match(updateNotice({ ...opts, platform: 'win32' }), /type !agy-statusline\.cmd update$/);
   assert.strictEqual(started, 1); // fresh cache: no new check
 
   fs.writeFileSync(

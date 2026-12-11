@@ -62,13 +62,21 @@ test('renderFromInput: update notice goes on a second, dim, width-limited line',
   assert.strictEqual(stripAnsi(off), 'line');
 });
 
-test('renderFromInput: on Windows, an old registered command asks for a reinstall', async () => {
+test('renderFromInput: on Windows, an old registered command is replaced, or asks for help', async () => {
   const dir = tempDir();
   const configPath = path.join(dir, 'config.mjs');
   fs.writeFileSync(configPath, "export default { segments: [() => 'line'], separator: ' ' };");
-  const render = async (platform, env) =>
-    stripAnsi(await renderFromInput('{"terminal_width":200}', { configPath, platform, env }));
-  assert.match(await render('win32', {}), /^line .*run "agy-statusline\.cmd install"/);
-  assert.strictEqual(await render('win32', { NoDefaultCurrentDirectoryInExePath: '1' }), 'line');
-  assert.strictEqual(await render('linux', {}), 'line');
+  let calls = 0;
+  const render = async (platform, env, fixed) => {
+    const fixCommand = () => (calls++, fixed);
+    const opts = { configPath, platform, env, fixCommand };
+    return stripAnsi(await renderFromInput('{"terminal_width":200}', opts));
+  };
+  assert.strictEqual(await render('win32', {}, true), 'line');
+  assert.match(await render('win32', {}, false), /^line .*!agy-statusline\.cmd install/);
+  assert.strictEqual(calls, 2);
+  const safe = { NoDefaultCurrentDirectoryInExePath: '1' };
+  assert.strictEqual(await render('win32', safe, false), 'line');
+  assert.strictEqual(await render('linux', {}, false), 'line');
+  assert.strictEqual(calls, 2); // nothing to fix there
 });

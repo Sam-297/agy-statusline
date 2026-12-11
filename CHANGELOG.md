@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.3 (2026-12-11)
+
+- **Windows: updating takes one step.** Coming from 2.1.1 or older, the launch command that 2.1.2 made safe is now replaced automatically, so you don't need to run `agy-statusline.cmd install`.
+- The update notice is shorter and says what to type in agy: `!agy-statusline update` (`!` runs a command directly).
+
 ## 2.1.2 (2026-12-11)
 
 **Security fixes, please update:** `agy-statusline update`. **On Windows, then run `agy-statusline.cmd install`** (the status line reminds you until you do).

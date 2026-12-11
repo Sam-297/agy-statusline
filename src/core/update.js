@@ -111,7 +111,8 @@ export function updateNotice({
     ) {
       // PowerShell blocks the .ps1 shim by default
       const command = platform === 'win32' ? 'agy-statusline.cmd update' : 'agy-statusline update';
-      return `↑ agy-statusline ${cache.latest} available · run "${command}" (or ask agy to run it)`;
+      // `!` runs a command straight from agy's prompt
+      return `↑ agy-statusline ${cache.latest} available · type !${command}`;
     }
   } catch {}
   return '';
