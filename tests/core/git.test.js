@@ -522,6 +522,19 @@ test("a parent folder's .git counts only if it's the user's own", () => {
   assert.strictEqual(readGitBranch(sub), 'main');
 });
 
+test(
+  "a parent folder's .git counts only if it's a real one, not a link",
+  { skip: isWindows },
+  () => {
+    const real = write(tempDir(), { '.git/HEAD': 'ref: refs/heads/main\n' });
+    const parent = write(tempDir(), { 'sub/a.txt': '' });
+    fs.symlinkSync(path.join(real, '.git'), path.join(parent, '.git'));
+    // someone else's link to a .git of the user's own would pass an owner check that follows it
+    assert.strictEqual(findGitDir(path.join(parent, 'sub')), null);
+    assert.notStrictEqual(findGitDir(parent), null); // the folder the user trusted
+  }
+);
+
 function repoWithIndexEntry(name) {
   const { root, git } = tempRepo();
   const placeholder = 'A'.repeat(name.length); // sorts before a.txt, as git requires

@@ -47,6 +47,19 @@ export function reachesNetwork(target, from, platform = process.platform) {
   return Boolean(re && re.test(target) && !re.test(from));
 }
 
+// A real .git (not a link to one), the user's own. Windows has no owner to compare, so it just
+// skips drive roots.
+function isOwn(gitPath, uid) {
+  try {
+    const st = fs.lstatSync(gitPath);
+    if (st.isSymbolicLink()) return false;
+    const dir = path.dirname(gitPath);
+    return uid === undefined ? path.dirname(dir) !== dir : st.uid === uid;
+  } catch {
+    return false;
+  }
+}
+
 // { root, gitDir } or null. No `git` spawn. The user trusted startDir, not the folders above it,
 // where someone else may have put a .git (/tmp/.git, C:\.git): up there only the user's own counts.
 export function findGitDir(startDir, uid = process.getuid?.()) {
@@ -62,9 +75,7 @@ export function findGitDir(startDir, uid = process.getuid?.()) {
       stat = fs.statSync(gitPath);
     } catch {}
     if (stat) {
-      // Windows has no owner to compare, so it just skips drive roots
-      const own = uid === undefined ? path.dirname(dir) !== dir : stat.uid === uid;
-      if (dir !== start && !own) return null;
+      if (dir !== start && !isOwn(gitPath, uid)) return null;
       if (!stat.isFile()) return { root: dir, gitDir: gitPath };
       const match = /^gitdir:\s*(.+)$/m.exec(readRegular(gitPath) ?? '');
       const gitDir = match && path.resolve(dir, match[1].trim());
