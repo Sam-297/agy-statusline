@@ -6,6 +6,8 @@ If you change behavior based on this doc, re-verify it first: agy updates itself
 
 **Re-checked on 2026-11-28 against agy 1.5.19 on WSL2 Ubuntu** (startup, one prompt, a resize, Shift+Tab cycling). Invocation (`sh -c`), timing, and the payload schema are unchanged except for the 1.5 notes below. Fixture: `linux-1.5.19-auto.json`. Windows (still agy 1.4.12 there) was checked for the 2.1 changes: two-line output, and replacing the package while agy refreshes (no `⚠ Statusline Error`).
 
+**Re-checked on 2026-12-11 against agy 1.5.29 on WSL2 Ubuntu:** nothing broke. One new field, `conversation_title`, and quota windows depend on the plan (see `quota` below).
+
 ## Configuration
 
 `~/.gemini/antigravity-cli/settings.json` (Windows: `%USERPROFILE%\.gemini\antigravity-cli\settings.json`):
@@ -67,7 +69,8 @@ Windows with an `sh` on PATH (Git Bash etc.) likely goes through `sh -c` like Li
 | `context_window.used_percentage` / `remaining_percentage` | float | |
 | `context_window.current_usage` | `null`, or `{ input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens }` | last turn |
 | `exceeds_200k_tokens` | `null` at startup, then bool | |
-| `quota["gemini-5h" \| "gemini-weekly" \| "3p-5h" \| "3p-weekly"]` | `{ remaining_fraction, reset_time (ISO), reset_in_seconds }` | `3p` = third-party models (Claude, GPT) |
+| `quota["gemini-5h" \| "gemini-weekly" \| "3p-5h" \| "3p-weekly"]` | `{ remaining_fraction, reset_time (ISO), reset_in_seconds }` | `3p` = third-party models (Claude, GPT). Not every plan has all four: "Antigravity Starter Quota" sends only `gemini-weekly` |
+| `conversation_title` | string | **new by 1.5.29.** Appears after the first prompt |
 | `plan_tier` | `"Google AI Pro"` | |
 | `email` | the account email | personal data. Don't show it by default or in screenshots |
 | `sandbox.enabled` | bool | |

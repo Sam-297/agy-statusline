@@ -19,6 +19,7 @@ import {
   formatDayTime,
   formatDateTime,
 } from './format.js';
+import { truncate } from './width.js';
 
 function quota(payload, provider, label, labelColor) {
   const q = getQuota(payload, provider);
@@ -110,6 +111,13 @@ export const SEGMENTS = {
   output_tokens: def(3, (p) => {
     const n = p?.context_window?.total_output_tokens;
     return typeof n === 'number' && n > 0 ? colors.dim(`out ${formatNumber(n)}`) : '';
+  }),
+  // written by the model: strip control and text-direction characters
+  conversation_title: def(3, (p) => {
+    const title = str(p?.conversation_title)
+      ?.replace(/[\p{Cc}\p{Bidi_Control}]+/gu, ' ')
+      .trim();
+    return title ? colors.dim(truncate(title, 40)) : '';
   }),
   plan_tier: def(2, (p) => (str(p?.plan_tier) ? colors.yellow(p.plan_tier) : '')),
   product: def(2, (p) => (str(p?.product) ? colors.cyan(p.product) : '')),

@@ -1,6 +1,6 @@
 {
   "name": "@sam-297/agy-statusline",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "A fast, programmable status line for the Antigravity CLI (agy)",
   "type": "module",
   "bin": {

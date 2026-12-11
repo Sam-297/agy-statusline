@@ -56,31 +56,32 @@ When the terminal is too narrow, the lowest-priority segments are dropped first.
 
 ## Built-in segments
 
-| Segment            | Shows                                                            | Priority |
-| ------------------ | ---------------------------------------------------------------- | -------- |
-| `model`            | Model name                                                       | 10       |
-| `context`          | Context used / size and % (`21k/250k (9%)`)                      | 9        |
-| `context_bar`      | Context as a colored bar                                         | 8        |
-| `quota_5h`         | 5-hour quota of the current model's pool (`G·5h 12% @14:00`)     | 8        |
-| `quota_gemini`     | Gemini quota used, 5h and 7d, with reset times                   | 8        |
-| `quota_3p`         | Third-party (Claude/GPT) quota used, 5h and 7d, with reset times | 7        |
-| `quota_7d`         | Weekly quota of the current model's pool, with reset date        | 6        |
-| `cwd_branch`       | Folder name and git branch (`demo@main`)                         | 6        |
-| `cwd`              | Folder name (`~` for home)                                       | 5        |
-| `branch`           | Git branch                                                       | 5        |
-| `git_changes`      | Changed lines, `(+54 -6)`, joined to the segment before it       | 4        |
-| `mode`             | Shift+Tab mode: `plan` / `accept edits` / `auto` (agy 1.5+)      | 4        |
-| `agent_state`      | `idle` / `working` / …                                           | 4        |
-| `flags`            | `sandbox` + `exceeds_200k` together                              | 4        |
-| `exceeds_200k`     | `⚠ >200k` when over 200k tokens                                  | 4        |
-| `sandbox`          | 🔒 when sandboxed                                                | 3        |
-| `output_tokens`    | Total output tokens                                              | 3        |
-| `plan_tier`        | e.g. `Google AI Pro`                                             | 2        |
-| `product`          | `antigravity`                                                    | 2        |
-| `session_id_short` | First 8 characters of the session id                             | 2        |
-| `email_masked`     | `j***@example.com`                                               | 2        |
-| `email`            | Your full account email (think before screenshots)               | 2        |
-| `version`          | agy version                                                      | 1        |
+| Segment              | Shows                                                            | Priority |
+| -------------------- | ---------------------------------------------------------------- | -------- |
+| `model`              | Model name                                                       | 10       |
+| `context`            | Context used / size and % (`21k/250k (9%)`)                      | 9        |
+| `context_bar`        | Context as a colored bar                                         | 8        |
+| `quota_5h`           | 5-hour quota of the current model's pool (`G·5h 12% @14:00`)     | 8        |
+| `quota_gemini`       | Gemini quota used, 5h and 7d, with reset times                   | 8        |
+| `quota_3p`           | Third-party (Claude/GPT) quota used, 5h and 7d, with reset times | 7        |
+| `quota_7d`           | Weekly quota of the current model's pool, with reset date        | 6        |
+| `cwd_branch`         | Folder name and git branch (`demo@main`)                         | 6        |
+| `cwd`                | Folder name (`~` for home)                                       | 5        |
+| `branch`             | Git branch                                                       | 5        |
+| `git_changes`        | Changed lines, `(+54 -6)`, joined to the segment before it       | 4        |
+| `mode`               | Shift+Tab mode: `plan` / `accept edits` / `auto` (agy 1.5+)      | 4        |
+| `agent_state`        | `idle` / `working` / …                                           | 4        |
+| `flags`              | `sandbox` + `exceeds_200k` together                              | 4        |
+| `exceeds_200k`       | `⚠ >200k` when over 200k tokens                                  | 4        |
+| `sandbox`            | 🔒 when sandboxed                                                | 3        |
+| `output_tokens`      | Total output tokens                                              | 3        |
+| `conversation_title` | The conversation's title, up to 40 columns                       | 3        |
+| `plan_tier`          | e.g. `Google AI Pro`                                             | 2        |
+| `product`            | `antigravity`                                                    | 2        |
+| `session_id_short`   | First 8 characters of the session id                             | 2        |
+| `email_masked`       | `j***@example.com`                                               | 2        |
+| `email`              | Your full account email (think before screenshots)               | 2        |
+| `version`            | agy version                                                      | 1        |
 
 `quota_5h` / `quota_7d` pick the pool from the model name: `G` for Gemini, `3P` for Claude/GPT. They show both pools when the model is unknown.
 

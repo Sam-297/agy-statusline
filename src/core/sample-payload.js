@@ -5,7 +5,7 @@ export const SAMPLE_PAYLOAD = {
   workspace: { current_dir: '/home/user/projects/demo', project_dir: '/home/user/projects/demo' },
   session_id: '00000000-0000-4000-8000-000000000000',
   model: { id: 'Gemini 4 Hydrogen (XHigh)', display_name: 'Gemini 4 Hydrogen (XHigh)' },
-  version: '1.5.19',
+  version: '1.5.29',
   cycle_mode: 'auto',
   product: 'antigravity',
   agent_state: 'working',

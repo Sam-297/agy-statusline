@@ -201,43 +201,32 @@ export function isGitDir(gitDir) {
   }
 }
 
-// git lists the filters it will see and their origin; disarm all not from the user's own
-// config. Hand-parsing git's config rules missed real cases.
-const TRUSTED_SCOPES = new Set(['global', 'system', 'command']);
+// `-c` args that disarm every filter git knows here. The user's own too: a global git-lfs runs
+// commands from the repo's config. null = a name `-c` can't express, so don't run git.
+// Not GIT_CONFIG_COUNT: git < 2.31 silently ignores it.
+const SAFE_CONFIG = [
+  'core.fsmonitor=',
+  'core.hooksPath=/dev/null',
+  'diff.autoRefreshIndex=false', // else diff rewrites the index, even with --no-optional-locks
+  'safe.bareRepository=explicit',
+].flatMap((kv) => ['-c', kv]);
 
-export function parseFilterListing(out) {
-  const parts = out.split('\0');
+export function disarmFilters(listing) {
   const names = new Set();
-  for (let i = 0; i + 1 < parts.length; i += 2) {
-    const [scope, key] = [parts[i], parts[i + 1]];
-    if (TRUSTED_SCOPES.has(scope) || !key.toLowerCase().startsWith('filter.')) continue;
-    const name = key.slice('filter.'.length, key.lastIndexOf('.'));
-    if (name) names.add(name);
+  for (const key of listing.split('\0').filter(Boolean)) {
+    const name = /^filter\.([\w.-]+)\.[^.]+$/.exec(key)?.[1];
+    if (!name) return null;
+    names.add(name);
   }
-  return [...names].flatMap((name) => [
-    [`filter.${name}.clean`, ''],
-    [`filter.${name}.process`, ''],
-    [`filter.${name}.required`, 'false'],
-  ]);
-}
-
-export async function repoConfigOverrides(run) {
-  const out = await run(
-    ['config', '--show-scope', '--null', '--name-only', '--get-regexp', '^filter\\.'],
-    [],
-    { okExitCodes: [1] } // 1 = no filters configured anywhere
+  return [...names].flatMap((name) =>
+    ['clean=', 'process=', 'required=false'].flatMap((kv) => ['-c', `filter.${name}.${kv}`])
   );
-  return out == null ? null : parseFilterListing(out);
 }
 
-const BASE_CONFIG = [
-  ['core.fsmonitor', 'false'],
-  ['safe.bareRepository', 'explicit'],
-];
-
-export function gitEnv(root, pairs = [], env = process.env) {
+export function gitEnv(root, env = process.env) {
   const out = { ...env };
   for (const key of [
+    'GIT_CONFIG', // read by `git config` but not `git diff`
     'GIT_DIR',
     'GIT_WORK_TREE',
     'GIT_COMMON_DIR',
@@ -247,17 +236,8 @@ export function gitEnv(root, pairs = [], env = process.env) {
   ]) {
     delete out[key];
   }
-  // after the user's own GIT_CONFIG_* entries
-  let n = Number.isSafeInteger(Number(out.GIT_CONFIG_COUNT)) ? Number(out.GIT_CONFIG_COUNT) : 0;
-  if (n < 0) n = 0;
-  for (const [key, value] of [...BASE_CONFIG, ...pairs]) {
-    out[`GIT_CONFIG_KEY_${n}`] = key;
-    out[`GIT_CONFIG_VALUE_${n}`] = value;
-    n++;
-  }
   return {
     ...out,
-    GIT_CONFIG_COUNT: String(n),
     GIT_CEILING_DIRECTORIES: path.dirname(root),
     GIT_NO_LAZY_FETCH: '1',
     GIT_ALLOW_PROTOCOL: '', // no fetch at all, also on git < 2.45
@@ -355,28 +335,31 @@ export async function readGitChanges(
       return cached.failed ? stale() : cached.changes;
     }
 
-    const run = (gitArgs, pairs, opts) =>
-      git(gitArgs, repo.root, {
-        env: gitEnv(repo.root, pairs),
+    const run = (gitArgs, okExitCodes) =>
+      git([...SAFE_CONFIG, ...gitArgs], repo.root, {
+        env: gitEnv(repo.root),
         signal: controller.signal,
-        ...opts,
+        okExitCodes,
       });
     const diff = async () => {
-      const pairs = await repoConfigOverrides(run);
-      if (!pairs) return null;
-      return run(
-        [
-          '--no-optional-locks',
-          'diff',
-          '--numstat',
-          '--no-ext-diff',
-          '--no-textconv',
-          '--no-color',
-          '--ignore-submodules',
-          ...(mode === 'all' ? ['HEAD'] : []),
-        ],
-        pairs
+      // exit code 1 = no filters
+      const listing = await run(
+        ['config', '--null', '--name-only', '--get-regexp', '^filter\\.'],
+        [1]
       );
+      const disarm = listing == null ? null : disarmFilters(listing);
+      if (!disarm) return null;
+      return run([
+        ...disarm,
+        '--no-optional-locks',
+        'diff',
+        '--numstat',
+        '--no-ext-diff',
+        '--no-textconv',
+        '--no-color',
+        '--ignore-submodules',
+        ...(mode === 'all' ? ['HEAD'] : []),
+      ]);
     };
     const out = await Promise.race([diff(), deadline]);
 

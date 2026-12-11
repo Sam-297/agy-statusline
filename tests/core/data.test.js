@@ -23,7 +23,7 @@ import {
   isGitDir,
   findGitDir,
   reachesNetwork,
-  parseFilterListing,
+  disarmFilters,
 } from '../../src/core/data.js';
 import { execFileSync } from 'node:child_process';
 import { fixture } from '../helpers.js';
@@ -194,8 +194,8 @@ test('readGitChanges: not a repo, cache within a burst, stale value when git fai
   const { root } = tempRepo();
   const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-diffcache-'));
   let calls = 0;
-  const ok = async (args) => (args[0] === 'config' ? '' : (calls++, '4\t2\tx\n'));
-  const fail = async (args) => (args[0] === 'config' ? '' : (calls++, null));
+  const ok = async (args) => (args.includes('config') ? '' : (calls++, '4\t2\tx\n'));
+  const fail = async (args) => (args.includes('config') ? '' : (calls++, null));
   try {
     assert.strictEqual(await readGitChanges(none, 'unstaged', { cacheDir, git: ok }), null);
     assert.strictEqual(calls, 0);
@@ -234,8 +234,8 @@ test('readGitChanges: deadline, backoff after failure, stale cap, junk cache ign
   const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-diffcache-'));
   let calls = 0;
   const hang = (args) =>
-    args[0] === 'config' ? Promise.resolve('') : (calls++, new Promise(() => {}));
-  const ok = async (args) => (args[0] === 'config' ? '' : (calls++, '4\t2\tx\n'));
+    args.includes('config') ? Promise.resolve('') : (calls++, new Promise(() => {}));
+  const ok = async (args) => (args.includes('config') ? '' : (calls++, '4\t2\tx\n'));
   const read = (now, git, mode = 'unstaged') =>
     readGitChanges(root, mode, { cacheDir, now, git, deadlineMs: 20 });
   try {
@@ -278,37 +278,40 @@ test('gitCacheDir is private to this user', () => {
   }
 });
 
-test("parseFilterListing disarms filters from the repo, not from the user's own config", () => {
-  const listing =
+test('disarmFilters: every filter, or null for a name -c cannot express', () => {
+  assert.deepStrictEqual(
+    disarmFilters('filter.a.b.clean\0filter.a.b.process\0filter.lfs.clean\0'),
     [
-      ...['local', 'filter.x=y.clean'],
-      ...['global', 'filter.lfs.clean'],
-      ...['worktree', 'filter.w.process'],
-      ...['command', 'filter.mine.clean'],
-      ...['system', 'filter.sys.smudge'],
-      ...['local', 'filter.a.b.clean'],
-      ...['local', 'filter.clean'], // no driver name: not a filter
-    ].join('\0') + '\0';
-  const keys = parseFilterListing(listing).map(([k, v]) => `${k}=${v}`);
-  assert.deepStrictEqual(keys, [
-    'filter.x=y.clean=',
-    'filter.x=y.process=',
-    'filter.x=y.required=false',
-    'filter.w.clean=',
-    'filter.w.process=',
-    'filter.w.required=false',
-    'filter.a.b.clean=',
-    'filter.a.b.process=',
-    'filter.a.b.required=false',
-  ]);
-  assert.deepStrictEqual(parseFilterListing(''), []);
+      ...[
+        '-c',
+        'filter.a.b.clean=',
+        '-c',
+        'filter.a.b.process=',
+        '-c',
+        'filter.a.b.required=false',
+      ],
+      ...[
+        '-c',
+        'filter.lfs.clean=',
+        '-c',
+        'filter.lfs.process=',
+        '-c',
+        'filter.lfs.required=false',
+      ],
+    ]
+  );
+  assert.deepStrictEqual(disarmFilters(''), []);
+  for (const key of ['filter.x=y.clean', 'filter..clean', 'filter.a b.clean']) {
+    assert.strictEqual(disarmFilters(`filter.ok.clean\0${key}\0`), null, key);
+  }
 });
 
-for (const [label, config, driver] of [
+for (const [label, config, driver, counts = true] of [
   ['old-style [filter.Evil]', '[filter.Evil]\n', 'evil'],
   ['two headers on one line', '[core][filter "evil"]\n', 'evil'],
   ['mixed [filter.x "y"] (driver x.y)', '[filter.x "y"]\n', 'x.y'],
-  ['a name with = in it', '[filter "x=y"]\n', 'x=y'],
+  ['a name with = in it', '[filter "x=y"]\n', 'x=y', false],
+  ['an empty name', '[filter ""]\n', '', false],
   [
     'a filter pulled in through [include]',
     '[include]\n\tpath = extra.cfg\n[filter "evil"]\n',
@@ -329,7 +332,8 @@ for (const [label, config, driver] of [
       git('diff'); // proves the attack is real: plain git diff runs the filter
       assert.ok(fs.existsSync(path.join(root, 'PWNED')), 'attack setup did not work');
       fs.rmSync(path.join(root, 'PWNED'));
-      assert.ok(await readGitChanges(root, 'unstaged', { cacheDir, deadlineMs: 10_000 }));
+      const changes = await readGitChanges(root, 'unstaged', { cacheDir, deadlineMs: 10_000 });
+      assert.strictEqual(changes !== null, counts);
       assert.ok(!fs.existsSync(path.join(root, 'PWNED')), 'the filter command ran');
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
@@ -354,29 +358,69 @@ test('an invalid inner .git does not make git use the parent repo', async () => 
   }
 });
 
-test("gitEnv: config via GIT_CONFIG_* (after the user's own), pinned to the checked repo", () => {
-  const env = gitEnv(path.join(path.sep, 'a', 'repo'), [['filter.x=y.clean', '']], {
+test('gitEnv is pinned to the checked repo', () => {
+  const env = gitEnv(path.join(path.sep, 'a', 'repo'), {
     GIT_DIR: '/evil',
+    GIT_CONFIG: '/x',
     PATH: 'p',
-    GIT_CONFIG_COUNT: '1',
-    GIT_CONFIG_KEY_0: 'user.name',
-    GIT_CONFIG_VALUE_0: 'me',
   });
   assert.strictEqual(env.GIT_DIR, undefined);
+  assert.strictEqual(env.GIT_CONFIG, undefined);
   assert.strictEqual(env.GIT_CEILING_DIRECTORIES, path.join(path.sep, 'a'));
   assert.strictEqual(env.GIT_NO_LAZY_FETCH, '1');
   assert.strictEqual(env.GIT_ALLOW_PROTOCOL, '');
   assert.strictEqual(env.PATH, 'p');
-  assert.strictEqual(env.GIT_CONFIG_KEY_0, 'user.name');
-  assert.deepStrictEqual(
-    [1, 2, 3].map((i) => [env[`GIT_CONFIG_KEY_${i}`], env[`GIT_CONFIG_VALUE_${i}`]]),
-    [
-      ['core.fsmonitor', 'false'],
-      ['safe.bareRepository', 'explicit'],
-      ['filter.x=y.clean', ''],
-    ]
-  );
-  assert.strictEqual(env.GIT_CONFIG_COUNT, '4');
+});
+
+test("the user's own global filters and a repo's fsmonitor do not run either", async () => {
+  const { root, git } = tempRepo();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-diffcache-'));
+  const old = process.env.GIT_CONFIG_GLOBAL;
+  try {
+    process.env.GIT_CONFIG_GLOBAL = path.join(dir, 'gitconfig');
+    fs.writeFileSync(process.env.GIT_CONFIG_GLOBAL, '[filter "g"]\n\tclean = "touch RAN; cat"\n');
+    git('config', 'core.fsmonitor', 'touch RAN2; false');
+    fs.writeFileSync(path.join(root, '.gitattributes'), '* filter=g\n');
+    fs.writeFileSync(path.join(root, 'a.txt'), 'changed\n');
+    const ran = () => ['RAN', 'RAN2'].filter((f) => fs.existsSync(path.join(root, f)));
+    git('diff');
+    assert.deepStrictEqual(ran(), ['RAN', 'RAN2'], 'attack setup did not work');
+    ran().forEach((f) => fs.rmSync(path.join(root, f)));
+    assert.ok(await readGitChanges(root, 'unstaged', { cacheDir: dir, deadlineMs: 10_000 }));
+    assert.deepStrictEqual(ran(), []);
+  } finally {
+    if (old === undefined) delete process.env.GIT_CONFIG_GLOBAL;
+    else process.env.GIT_CONFIG_GLOBAL = old;
+    for (const d of [root, dir]) fs.rmSync(d, { recursive: true, force: true });
+  }
+});
+
+test("a repo's hooks do not run and its index is left alone", async () => {
+  const { root } = tempRepo();
+  const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-diffcache-'));
+  const ran = path.join(root, 'RAN');
+  const index = () => fs.readFileSync(path.join(root, '.git', 'index'));
+  const touch = (s) => fs.utimesSync(path.join(root, 'a.txt'), s, s); // git re-reads the file
+  try {
+    const hooks = path.join(root, '.git', 'hooks');
+    fs.mkdirSync(hooks, { recursive: true });
+    fs.writeFileSync(path.join(hooks, 'post-index-change'), '#!/bin/sh\ntouch RAN\n', {
+      mode: 0o755,
+    });
+    touch(1e9);
+    execFileSync('git', ['diff'], { cwd: root });
+    assert.ok(fs.existsSync(ran), 'attack setup did not work');
+    fs.rmSync(ran);
+    touch(1.1e9);
+    const before = index();
+    for (const mode of ['unstaged', 'all']) {
+      assert.ok(await readGitChanges(root, mode, { cacheDir, deadlineMs: 10_000 }));
+    }
+    assert.ok(!fs.existsSync(ran), 'the hook ran');
+    assert.ok(before.equals(index()), 'the index was rewritten');
+  } finally {
+    for (const d of [root, cacheDir]) fs.rmSync(d, { recursive: true, force: true });
+  }
 });
 
 test('a hung git is killed when the deadline passes, not left running', async () => {

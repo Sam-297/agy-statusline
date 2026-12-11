@@ -104,6 +104,18 @@ test('git_changes: hidden when off, not git, or not a repo', async () => {
   assert.strictEqual(await seg.render({ cwd: process.cwd(), vcs: { type: 'hg' } }, {}), '');
 });
 
+test('conversation_title: shortened, control characters stripped, hidden when absent', () => {
+  assert.strictEqual(plain('conversation_title', { conversation_title: 'Fix login' }), 'Fix login');
+  assert.strictEqual(
+    plain('conversation_title', { conversation_title: `a\n${String.fromCodePoint(7, 0x202e)}b` }),
+    'a b'
+  );
+  const long = plain('conversation_title', { conversation_title: 'x'.repeat(100) });
+  assert.strictEqual(long, 'x'.repeat(39) + '…');
+  assert.strictEqual(plain('conversation_title', {}), '');
+  assert.strictEqual(plain('conversation_title', { conversation_title: 42 }), '');
+});
+
 test('context uses short token counts', () => {
   assert.strictEqual(plain('context', fixture('linux-1.5.19-auto')), '16k/1m (2%)');
 });

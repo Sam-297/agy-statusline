@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.1.1 (2026-12-11)
+
+**Security fix, please update:** `agy-statusline update`.
+
+- Opening agy in a folder with a maliciously crafted `.git` (a downloaded archive, for example) could run a program from it, through the git call behind `(+54 -6)`. If you can't update yet, set `gitChanges: 'off'`.
+- The `(+54 -6)` count now also shows in Git LFS repos on Windows. Changes to LFS files themselves may be counted wrong.
+- New optional segment `conversation_title`: add it to `segments` in your config. No theme shows it.
+- Checked against agy 1.5.29.
+
 ## 2.1.0 (2026-11-29)
 
 Checked against agy 1.5.19 on Linux and agy 1.4.12 on Windows.
