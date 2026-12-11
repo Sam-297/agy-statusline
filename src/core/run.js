@@ -47,6 +47,10 @@ export async function renderFromInput(
     const payload = parsePayload(input);
     if (payload) {
       const config = await loadConfig(configPath);
+      // 2.1 and older registered a command without this (see WINDOWS_PREFIX in cli/install.js)
+      if (platform === 'win32' && !env.NoDefaultCurrentDirectoryInExePath) {
+        config.warnings.push('run "agy-statusline.cmd install" to finish the security update');
+      }
       output = await renderStatusLine(payload, config, { env });
       const text = notice({
         configDir: path.dirname(configPath),

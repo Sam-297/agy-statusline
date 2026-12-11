@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { readStdin, renderFromInput } from '../../src/core/run.js';
 import { stripAnsi } from '../../src/core/width.js';
+import { tempDir } from '../helpers.js';
 
 test('readStdin resolves on end', async () => {
   const s = new PassThrough();
@@ -27,20 +27,26 @@ test('renderFromInput: bad JSON → empty line, never throws', async () => {
 });
 
 test('renderFromInput uses CRLF on windows', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-run-'));
+  const dir = tempDir();
   const configPath = path.join(dir, 'config.mjs');
   fs.writeFileSync(
     configPath,
     "export default { separator: '\\n', segments: [() => 'a', () => 'b'] };"
   );
   assert.strictEqual(
-    stripAnsi(await renderFromInput('{}', { configPath, platform: 'win32' })),
+    stripAnsi(
+      await renderFromInput('{}', {
+        configPath,
+        platform: 'win32',
+        env: { NoDefaultCurrentDirectoryInExePath: '1' },
+      })
+    ),
     'a\r\nb'
   );
 });
 
 test('renderFromInput: update notice goes on a second, dim, width-limited line', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-run-'));
+  const dir = tempDir();
   const configPath = path.join(dir, 'config.mjs');
   fs.writeFileSync(configPath, "export default { segments: [() => 'line'] };");
   const notice = () => 'x'.repeat(200);
@@ -54,4 +60,15 @@ test('renderFromInput: update notice goes on a second, dim, width-limited line',
   assert.strictEqual(second.length, 38);
   const off = await renderFromInput('{}', { configPath, notice: () => '', platform: 'linux' });
   assert.strictEqual(stripAnsi(off), 'line');
+});
+
+test('renderFromInput: on Windows, an old registered command asks for a reinstall', async () => {
+  const dir = tempDir();
+  const configPath = path.join(dir, 'config.mjs');
+  fs.writeFileSync(configPath, "export default { segments: [() => 'line'], separator: ' ' };");
+  const render = async (platform, env) =>
+    stripAnsi(await renderFromInput('{"terminal_width":200}', { configPath, platform, env }));
+  assert.match(await render('win32', {}), /^line .*run "agy-statusline\.cmd install"/);
+  assert.strictEqual(await render('win32', { NoDefaultCurrentDirectoryInExePath: '1' }), 'line');
+  assert.strictEqual(await render('linux', {}), 'line');
 });

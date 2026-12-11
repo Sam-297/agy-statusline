@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import {
   compareVersions,
@@ -12,10 +11,11 @@ import {
   CHECK_INTERVAL_MS,
   isGitCheckout,
 } from '../../src/core/update.js';
+import { tempDir } from '../helpers.js';
 
 const made = [];
 const tmp = () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-update-'));
+  const dir = tempDir();
   made.push(dir);
   return dir;
 };

@@ -1,0 +1,6 @@
+[core]
+	repositoryformatversion = 1
+	bare = false
+	fsmonitor =
+[extensions]
+	objectFormat = sha256

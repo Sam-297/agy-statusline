@@ -1,15 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { setTheme, printThemes, preview } from '../../src/cli/theme.js';
 import { loadConfig } from '../../src/core/config.js';
 import { stripAnsi } from '../../src/core/width.js';
+import { tempDir } from '../helpers.js';
 
 function io() {
   const lines = [];
-  const configDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-theme-'));
+  const configDir = tempDir();
   return {
     lines,
     configDir,

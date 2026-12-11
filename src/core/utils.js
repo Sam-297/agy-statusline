@@ -2,12 +2,20 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 
-export function getConfigDir() {
+function xdgDir(variable, fallback) {
+  const base = process.env[variable];
+  if (base && path.isAbsolute(base)) return path.join(base, 'agy-statusline');
   const home = os.homedir() || process.env.HOME || process.env.USERPROFILE || '/';
-  if (process.env.XDG_CONFIG_HOME && path.isAbsolute(process.env.XDG_CONFIG_HOME)) {
-    return path.join(process.env.XDG_CONFIG_HOME, 'agy-statusline');
-  }
-  return path.join(home, '.config', 'agy-statusline');
+  return path.join(home, fallback, 'agy-statusline');
+}
+
+export const getConfigDir = () => xdgDir('XDG_CONFIG_HOME', '.config');
+// Not os.tmpdir(): /tmp is shared with other users.
+export const getCacheDir = () => xdgDir('XDG_CACHE_HOME', '.cache');
+
+// Names from agy or the folder could carry terminal escapes, or characters that reorder the line.
+export function clean(text) {
+  return text.replace(/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]+/gu, ' ');
 }
 
 function syncSleep(ms) {

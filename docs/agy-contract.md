@@ -6,7 +6,7 @@ If you change behavior based on this doc, re-verify it first: agy updates itself
 
 **Re-checked on 2026-11-28 against agy 1.5.19 on WSL2 Ubuntu** (startup, one prompt, a resize, Shift+Tab cycling). Invocation (`sh -c`), timing, and the payload schema are unchanged except for the 1.5 notes below. Fixture: `linux-1.5.19-auto.json`. Windows (still agy 1.4.12 there) was checked for the 2.1 changes: two-line output, and replacing the package while agy refreshes (no `⚠ Statusline Error`).
 
-**Re-checked on 2026-12-11 against agy 1.5.29 on WSL2 Ubuntu:** nothing broke. One new field, `conversation_title`, and quota windows depend on the plan (see `quota` below).
+**Re-checked on 2026-12-11 against agy 1.5.29 on WSL2 Ubuntu and Windows:** nothing broke, but how Windows launches the command was worked out properly (see Invocation). One new field, `conversation_title`, and quota windows depend on the plan (see `quota` below).
 
 ## Configuration
 
@@ -22,17 +22,20 @@ If you change behavior based on this doc, re-verify it first: agy updates itself
 
 ## Invocation
 
-| | Linux | Windows (no `sh` on PATH) |
+**The status line runs before agy asks "Do you trust this folder?"** (both OSes), with the folder as its cwd. So nothing in the folder can be trusted: not its programs, not its `.git`, not even its name. We only touch its `.git` once `agent_state` shows it's trusted (`isTrusted` in `src/core/data.js`).
+
+| | Linux | Windows |
 |---|---|---|
-| How it runs | `sh -c "<command>"` | The command is **split on whitespace, with no quote handling**, and the first token is resolved on PATH |
-| Quoted path with spaces | works | **broken.** Quotes reach the program literally (`Cannot find module 'C:\Users\x\"C:\Users\x\agy'`) |
+| How it runs | `sh -c "<command>"` | `cmd /c "<command>"`, also when an `sh` is on PATH |
+| Program lookup | PATH | **the folder agy is in, then PATH.** A bare `node` runs the folder's own `node.exe` if it has one |
+| Quoted path with spaces | works | **broken.** agy escapes inner quotes as `\"`, which `cmd` doesn't understand, so they reach the program literally (`Cannot find module 'C:\Users\x\"C:\Users\x\agy'`) |
 | Bare command on PATH (e.g. a `.cmd` shim in `%APPDATA%\npm`) | works | **works, even if the shim's target path has spaces** |
 | 8.3 short path | n/a | works, but 8.3 names can be disabled per volume |
 | cwd | the agy workspace dir | the agy workspace dir |
 | stdout | a pipe (`isTTY` false) | a pipe |
 | env | inherited. agy does **not** set `NO_COLOR`, `COLUMNS` or `FORCE_COLOR` | inherited |
 
-Windows with an `sh` on PATH (Git Bash etc.) likely goes through `sh -c` like Linux. The competitor agy-hud even installs an `sh.cmd` shim for this. Verified on 2026-09-25 (agy 1.2.11, Git's `usr\bin` on PATH): the registered `node C:/…` command renders in real agy with no errors. Under Git's `sh -c`, the old backslash form crashes Node with a module-not-found error. **Design rule:** the command we register must be `node <absolute path, forward slashes, no spaces>` or a single bare token resolved on PATH (our npm shim), never quoted. Forward slashes, because under `sh -c` an unquoted `\` is an escape character. Both forms work under every Windows variant. See `chooseCommand` in `src/cli/install.js`.
+**Design rule (Windows):** register `set NoDefaultCurrentDirectoryInExePath=1& ` followed by `node <absolute path, no spaces>` or a single bare token resolved on PATH (our npm shim), never quoted. The `set` makes `cmd` skip the current folder when it looks for `node`. An absolute path to `node.exe` isn't an option: by default it's under `C:\Program Files`, and the space can't be quoted. See `chooseCommand` in `src/cli/install.js`. (agy rewrites `&` as `\u0026` in settings.json; same command.)
 
 ## Timing & failure
 
@@ -63,7 +66,7 @@ Windows with an `sh` on PATH (Git Bash etc.) likely goes through `sh -c` like Li
 | `model` | `null` at startup, then `{ id, display_name, effort? }` | e.g. `"Claude Opus 4.6 (Thinking)"`. 1.5.19: never `null`, and `display_name` is there from the first call. `effort` (e.g. `"xhigh"`) shows up a moment later |
 | `version` | `"1.2.3"`, `""` at startup | agy version |
 | `product` | `"antigravity"` | |
-| `agent_state` | `authenticating` → `initializing` → `idle` / `working` | |
+| `agent_state` | `authenticating` → `initializing` → `idle` / `working` | stays at the first two while agy asks whether to trust the folder (checked on Linux and Windows, 1.5.29) |
 | `context_window.total_input_tokens` / `total_output_tokens` | number | cumulative |
 | `context_window.context_window_size` | `250000`, `1048576` for Gemini 4 (1.5.19) | `0` at startup |
 | `context_window.used_percentage` / `remaining_percentage` | float | |
@@ -80,7 +83,7 @@ Windows with an `sh` on PATH (Git Bash etc.) likely goes through `sh -c` like Li
 
 Not observed but present as types in the agy binary (probably omitted when empty): `StatusLineCost`, `StatusLineVim`, `StatusLineSubagent`, `StatusLineAgent`, `StatusLineBattle`. Don't build on them until they have been seen in a payload.
 
-agy sends no diff stats either. The `git_changes` segment runs `git --no-optional-locks diff --numstat` itself, cached for 2 s; measured on 2026-11-28: under 10 ms on Linux, and a Windows render goes from ~78 ms to ~145 ms on the refreshes that run git.
+agy sends no diff stats either. The `git_changes` segment runs git itself, cached for 2 s. Measured on 2026-12-11: a Linux render goes from ~23 ms to ~28 ms on the refreshes that run git, a Windows one from ~55 ms to ~97 ms.
 
 Fields v1 relied on that **don't exist** anymore: `git.branch`, `git.cwd`, `artifact_count`, `tool_confirmation_pending` (the last two may have been dropped since 1.0.10).
 

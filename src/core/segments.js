@@ -8,7 +8,7 @@ import {
   getContext,
   getQuota,
   getProvider,
-  readGitChanges,
+  isTrusted,
 } from './data.js';
 import {
   formatNumber,
@@ -19,6 +19,8 @@ import {
   formatDayTime,
   formatDateTime,
 } from './format.js';
+import { readGitChanges } from './git.js';
+import { clean } from './utils.js';
 import { truncate } from './width.js';
 
 function quota(payload, provider, label, labelColor) {
@@ -58,6 +60,7 @@ async function gitChanges(payload, utils) {
   const mode = utils?.options?.gitChanges ?? 'unstaged';
   if (mode === 'off') return '';
   if (payload?.vcs?.type && payload.vcs.type !== 'git') return '';
+  if (!isTrusted(payload)) return '';
   const c = await readGitChanges(getCwd(payload), mode);
   if (!c || c.added + c.removed === 0) return '';
   return `${colors.dim('(')}${colors.green(`+${c.added}`)} ${colors.red(`-${c.removed}`)}${colors.dim(')')}`;
@@ -112,11 +115,8 @@ export const SEGMENTS = {
     const n = p?.context_window?.total_output_tokens;
     return typeof n === 'number' && n > 0 ? colors.dim(`out ${formatNumber(n)}`) : '';
   }),
-  // written by the model: strip control and text-direction characters
   conversation_title: def(3, (p) => {
-    const title = str(p?.conversation_title)
-      ?.replace(/[\p{Cc}\p{Bidi_Control}]+/gu, ' ')
-      .trim();
+    const title = clean(str(p?.conversation_title) ?? '').trim();
     return title ? colors.dim(truncate(title, 40)) : '';
   }),
   plan_tier: def(2, (p) => (str(p?.plan_tier) ? colors.yellow(p.plan_tier) : '')),

@@ -1,8 +1,7 @@
 // Everything that knows the agy payload shape lives here. See docs/agy-contract.md.
-import fs from 'node:fs';
 import os from 'node:os';
-import path from 'node:path';
-import { execFile } from 'node:child_process';
+import { readGitBranch } from './git.js';
+import { clean } from './utils.js';
 
 export function getModel(payload) {
   const name = payload?.model?.display_name;
@@ -39,85 +38,21 @@ export function getCwdName(payload) {
       .toLowerCase();
   const home = os.homedir();
   if (home && norm(cwd) === norm(home)) return '~';
-  return cwd.split(/[\\/]/).filter(Boolean).pop() || cwd;
+  return clean(cwd.split(/[\\/]/).filter(Boolean).pop() || cwd);
 }
 
-// Regular files only: a FIFO planted in .git would block forever.
-function readRegular(file, maxBytes) {
-  let fd;
-  try {
-    fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0));
-    const st = fs.fstatSync(fd);
-    if (!st.isFile() || st.size > maxBytes) return null;
-    return fs.readFileSync(fd, 'utf8');
-  } catch {
-    return null;
-  } finally {
-    if (fd !== undefined) {
-      try {
-        fs.closeSync(fd);
-      } catch {}
-    }
-  }
-}
-
-function readSmall(file, max) {
-  return (
-    readRegular(file, 64 * 1024)
-      ?.slice(0, max)
-      .trim() ?? null
-  );
-}
-
-// { root, gitDir } or null. No `git` spawn.
-// A .git file pointing at a network path (\\host\share, macOS /net automounts) would block
-// render's synchronous reads. Only follow it if the repo is on the network too.
-const NETWORK = { win32: /^[\\/]{2}[^\\/]/, darwin: /^\/(net|Network)\// };
-export function reachesNetwork(target, from, platform = process.platform) {
-  const re = NETWORK[platform];
-  return Boolean(re && re.test(target) && !re.test(from));
-}
-
-export function findGitDir(startDir) {
-  let dir = startDir;
-  try {
-    dir = fs.realpathSync(startDir);
-  } catch {}
-  for (;;) {
-    const gitPath = path.join(dir, '.git');
-    let stat = null;
-    try {
-      stat = fs.statSync(gitPath);
-    } catch {}
-    if (stat) {
-      if (!stat.isFile()) return { root: dir, gitDir: gitPath };
-      const match = /^gitdir:\s*(.+)$/m.exec(readSmall(gitPath, 1024) ?? '');
-      const gitDir = match && path.resolve(dir, match[1].trim());
-      return gitDir && !reachesNetwork(gitDir, dir) ? { root: dir, gitDir } : null;
-    }
-    const parent = path.dirname(dir);
-    if (parent === dir) return null;
-    dir = parent;
-  }
-}
-
-// agy sends no branch name (only vcs.type), so read HEAD from disk. No `git` spawn.
-export function readGitBranch(startDir) {
-  const repo = findGitDir(startDir);
-  if (!repo) return null;
-  const head = readSmall(path.join(repo.gitDir, 'HEAD'), 256);
-  if (!head) return null;
-  const ref = /^ref:\s*refs\/heads\/(.+)$/m.exec(head);
-  // Reftable repos keep the real HEAD elsewhere and point this one at '.invalid'.
-  if (ref) return ref[1].trim() === '.invalid' ? null : ref[1].trim();
-  return /^[0-9a-f]{7,}/i.test(head) ? head.slice(0, 7) : null;
+// agy already shows the status line while it asks "Do you trust this folder?", and until it's
+// answered agent_state is one of these two.
+export function isTrusted(payload) {
+  const state = payload?.agent_state;
+  return Boolean(state) && state !== 'authenticating' && state !== 'initializing';
 }
 
 export function getBranch(payload) {
   const legacy = payload?.git?.branch; // agy <= 1.0.x
   if (typeof legacy === 'string' && legacy) return legacy;
   if (payload?.vcs?.type && payload.vcs.type !== 'git') return null;
-  return readGitBranch(getCwd(payload));
+  return isTrusted(payload) ? readGitBranch(getCwd(payload)) : null;
 }
 
 export function getContext(payload) {
@@ -150,241 +85,4 @@ export function getQuota(payload, provider, now = Date.now()) {
   const h5 = readBucket(quota[keys[0]], now);
   const weekly = readBucket(quota[keys[1]], now);
   return h5 || weekly ? { h5, weekly } : null;
-}
-
-// `(+54 -6)`: the only git spawn. It runs inside whatever folder agy is in, so a repo's own
-// config must not make it run anything; tests/core/data.test.js has every known bypass.
-export const GIT_TIMEOUT_MS = 250;
-export const GIT_DEADLINE_MS = 200;
-export const GIT_CACHE_MS = 2000;
-export const GIT_STALE_MS = 60_000;
-export const GIT_BACKOFF_MS = 30_000;
-
-function hash(str) {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 0x01000193) >>> 0;
-  return h.toString(16);
-}
-
-export function parseNumstat(out) {
-  let added = 0;
-  let removed = 0;
-  for (const line of out.split('\n')) {
-    const [a, d] = line.split('\t');
-    if (/^\d+$/.test(a)) added += Number(a); // binary files show '-'
-    if (/^\d+$/.test(d)) removed += Number(d);
-  }
-  return { added, removed };
-}
-
-function commonDir(gitDir) {
-  // git keeps trailing spaces here
-  const commondir = readRegular(path.join(gitDir, 'commondir'), 4096)?.replace(/\r?\n$/, ''); // linked worktrees
-  if (!commondir) return gitDir;
-  const common = path.resolve(gitDir, commondir);
-  return reachesNetwork(common, gitDir) ? null : common;
-}
-
-// git's own test for a git dir (setup.c is_git_directory).
-export function isGitDir(gitDir) {
-  const head = readSmall(path.join(gitDir, 'HEAD'), 256);
-  if (!head || !/^(ref: refs\/|[0-9a-f]{40}|[0-9a-f]{64})/.test(head)) return false;
-  const common = commonDir(gitDir);
-  if (!common) return false;
-  try {
-    return (
-      fs.statSync(path.join(common, 'objects')).isDirectory() &&
-      fs.statSync(path.join(common, 'refs')).isDirectory()
-    );
-  } catch {
-    return false;
-  }
-}
-
-// `-c` args that disarm every filter git knows here. The user's own too: a global git-lfs runs
-// commands from the repo's config. null = a name `-c` can't express, so don't run git.
-// Not GIT_CONFIG_COUNT: git < 2.31 silently ignores it.
-const SAFE_CONFIG = [
-  'core.fsmonitor=',
-  'core.hooksPath=/dev/null',
-  'diff.autoRefreshIndex=false', // else diff rewrites the index, even with --no-optional-locks
-  'safe.bareRepository=explicit',
-].flatMap((kv) => ['-c', kv]);
-
-export function disarmFilters(listing) {
-  const names = new Set();
-  for (const key of listing.split('\0').filter(Boolean)) {
-    const name = /^filter\.([\w.-]+)\.[^.]+$/.exec(key)?.[1];
-    if (!name) return null;
-    names.add(name);
-  }
-  return [...names].flatMap((name) =>
-    ['clean=', 'process=', 'required=false'].flatMap((kv) => ['-c', `filter.${name}.${kv}`])
-  );
-}
-
-export function gitEnv(root, env = process.env) {
-  const out = { ...env };
-  for (const key of [
-    'GIT_CONFIG', // read by `git config` but not `git diff`
-    'GIT_DIR',
-    'GIT_WORK_TREE',
-    'GIT_COMMON_DIR',
-    'GIT_INDEX_FILE',
-    'GIT_OBJECT_DIRECTORY',
-    'GIT_ALTERNATE_OBJECT_DIRECTORIES',
-  ]) {
-    delete out[key];
-  }
-  return {
-    ...out,
-    GIT_CEILING_DIRECTORIES: path.dirname(root),
-    GIT_NO_LAZY_FETCH: '1',
-    GIT_ALLOW_PROTOCOL: '', // no fetch at all, also on git < 2.45
-    GIT_OPTIONAL_LOCKS: '0',
-    GIT_TERMINAL_PROMPT: '0',
-  };
-}
-
-// The signal kills git at our deadline; render exits right after, which would orphan it.
-// cwd is node's own folder and the repo goes in -C: Windows looks for `git` in the cwd first.
-function runGit(args, root, { env, signal, okExitCodes = [] }) {
-  return new Promise((resolve) => {
-    try {
-      execFile(
-        'git',
-        ['-C', root, ...args],
-        {
-          cwd: path.dirname(process.execPath),
-          env,
-          signal,
-          timeout: GIT_TIMEOUT_MS,
-          killSignal: 'SIGKILL',
-          windowsHide: true,
-          maxBuffer: 8 * 1024 * 1024,
-        },
-        (err, stdout) => {
-          if (!err) return resolve(stdout);
-          const plainExit = !err.killed && !err.signal && okExitCodes.includes(err.code);
-          resolve(plainExit ? stdout : null);
-        }
-      );
-    } catch {
-      resolve(null); // e.g. cwd vanished
-    }
-  });
-}
-
-// Private per user: /tmp is shared.
-export function gitCacheDir(base = os.tmpdir()) {
-  const uid = process.getuid?.();
-  const dir = path.join(base, uid === undefined ? 'agy-statusline' : `agy-statusline-${uid}`);
-  try {
-    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-    const st = fs.lstatSync(dir);
-    if (!st.isDirectory() || (uid !== undefined && (st.uid !== uid || st.mode & 0o022))) {
-      return null;
-    }
-    return dir;
-  } catch {
-    return null;
-  }
-}
-
-const isCount = (n) => Number.isSafeInteger(n) && n >= 0;
-function readGitCache(file) {
-  try {
-    const c = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (!Number.isFinite(c?.at)) return null;
-    const ok = c.changes && isCount(c.changes.added) && isCount(c.changes.removed);
-    return {
-      at: c.at,
-      failed: c.failed === true,
-      okAt: ok && Number.isFinite(c.okAt) ? c.okAt : null,
-      changes: ok ? { added: c.changes.added, removed: c.changes.removed } : null,
-    };
-  } catch {
-    return null;
-  }
-}
-
-export async function readGitChanges(
-  startDir,
-  mode = 'unstaged',
-  { cacheDir = gitCacheDir(), now = Date.now(), git = runGit, deadlineMs = GIT_DEADLINE_MS } = {}
-) {
-  // from entry: a slow spawn on Windows mustn't reach the renderer's 300 ms limit
-  const controller = new AbortController();
-  let timer;
-  const deadline = new Promise((resolve) => {
-    timer = setTimeout(resolve, deadlineMs, null);
-  });
-  try {
-    const repo = findGitDir(startDir);
-    if (!repo || !isGitDir(repo.gitDir)) return null;
-    if (path.dirname(repo.root).includes(path.delimiter)) return null;
-
-    const cacheFile = cacheDir && path.join(cacheDir, `git-${hash(`${repo.root}\0${mode}`)}.json`);
-    const cached = cacheFile ? readGitCache(cacheFile) : null;
-    const age = cached ? now - cached.at : Infinity;
-    const stale = () =>
-      cached?.changes && cached.okAt !== null && now - cached.okAt < GIT_STALE_MS
-        ? cached.changes
-        : null;
-    if (cached && age >= 0 && age < (cached.failed ? GIT_BACKOFF_MS : GIT_CACHE_MS)) {
-      return cached.failed ? stale() : cached.changes;
-    }
-
-    const run = (gitArgs, okExitCodes) =>
-      git([...SAFE_CONFIG, ...gitArgs], repo.root, {
-        env: gitEnv(repo.root),
-        signal: controller.signal,
-        okExitCodes,
-      });
-    const diff = async () => {
-      // exit code 1 = no filters
-      const listing = await run(
-        ['config', '--null', '--name-only', '--get-regexp', '^filter\\.'],
-        [1]
-      );
-      const disarm = listing == null ? null : disarmFilters(listing);
-      if (!disarm) return null;
-      return run([
-        ...disarm,
-        '--no-optional-locks',
-        'diff',
-        '--numstat',
-        '--no-ext-diff',
-        '--no-textconv',
-        '--no-color',
-        '--ignore-submodules',
-        ...(mode === 'all' ? ['HEAD'] : []),
-      ]);
-    };
-    const out = await Promise.race([diff(), deadline]);
-
-    const record = (data) => {
-      if (!cacheFile) return;
-      try {
-        const tmp = `${cacheFile}.${process.pid}.tmp`;
-        fs.writeFileSync(tmp, JSON.stringify(data), { mode: 0o600 });
-        fs.renameSync(tmp, cacheFile);
-      } catch {}
-    };
-    if (out == null) {
-      record({
-        at: now,
-        failed: true,
-        okAt: cached?.okAt ?? null,
-        changes: cached?.changes ?? null,
-      });
-      return stale();
-    }
-    const changes = parseNumstat(out);
-    record({ at: now, okAt: now, changes });
-    return changes;
-  } finally {
-    clearTimeout(timer);
-    controller.abort(); // no-op if git already finished; kills it if it's still running
-  }
 }

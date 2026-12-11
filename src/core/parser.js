@@ -5,7 +5,10 @@ export function parsePayload(jsonString) {
   if (jsonString.length > MAX_PAYLOAD_SIZE) return null;
 
   try {
-    const parsed = JSON.parse(jsonString);
+    const parsed = JSON.parse(
+      jsonString,
+      (_, value) => (typeof value === 'string' ? value.replace(/\p{Cc}+/gu, ' ') : value) // no terminal escapes
+    );
     if (typeof parsed !== 'object' || Array.isArray(parsed) || parsed === null) return null;
     return parsed;
   } catch (err) {

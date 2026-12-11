@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
-import os from 'node:os';
 import { getConfigDir, atomicWriteSync } from '../../src/core/utils.js';
+import { tempDir } from '../helpers.js';
 
 test('getConfigDir returns string', (t) => {
   const dir = getConfigDir();
@@ -11,7 +11,7 @@ test('getConfigDir returns string', (t) => {
 });
 
 test('atomicWriteSync replaces the file and leaves no temp files behind', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-utils-'));
+  const dir = tempDir();
   const file = path.join(dir, 'config.mjs');
   fs.writeFileSync(file, 'old');
   atomicWriteSync(file, 'new');
@@ -23,7 +23,7 @@ test(
   'atomicWriteSync writes through a symlink and keeps the file mode',
   { skip: process.platform === 'win32' },
   () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-utils-'));
+    const dir = tempDir();
     const real = path.join(dir, 'dotfiles-settings.json');
     const link = path.join(dir, 'settings.json');
     fs.writeFileSync(real, '{}');

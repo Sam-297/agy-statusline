@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import {
   loadConfig,
@@ -9,9 +8,10 @@ import {
   listThemes,
   defaultConfigSource,
 } from '../../src/core/config.js';
+import { tempDir } from '../helpers.js';
 
 function writeConfig(source) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-config-'));
+  const dir = tempDir();
   const file = path.join(dir, 'config.mjs');
   fs.writeFileSync(file, source);
   return file;

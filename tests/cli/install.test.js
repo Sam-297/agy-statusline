@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import {
@@ -10,10 +9,12 @@ import {
   uninstall,
   agySettingsPath,
   findOnPath,
+  WINDOWS_PREFIX,
 } from '../../src/cli/install.js';
+import { tempDir } from '../helpers.js';
 
 function sandbox() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-install-'));
+  const root = tempDir();
   const logs = [];
   return {
     root,
@@ -95,7 +96,9 @@ test('windows: path without spaces → node <path> directly (skips the ~20 ms np
     scriptPath,
     nodePath: 'C:\\node.exe',
   });
-  assert.deepStrictEqual(res, { command: `node ${scriptPath.replaceAll('\\', '/')}` });
+  assert.deepStrictEqual(res, {
+    command: `${WINDOWS_PREFIX}node ${scriptPath.replaceAll('\\', '/')}`,
+  });
 });
 
 test('windows: path with spaces → bare command through our npm shim on PATH', () => {
@@ -106,7 +109,7 @@ test('windows: path with spaces → bare command through our npm shim on PATH', 
     scriptPath,
     nodePath: 'C:\\node.exe',
   });
-  assert.deepStrictEqual(res, { command: 'agy-statusline' });
+  assert.deepStrictEqual(res, { command: `${WINDOWS_PREFIX}agy-statusline` });
 });
 
 test("windows: someone else's agy-statusline on PATH is not used", () => {
@@ -120,7 +123,7 @@ test("windows: someone else's agy-statusline on PATH is not used", () => {
     scriptPath: 'C:\\src\\agy\\bin\\agy-statusline',
     nodePath: 'C:\\node.exe',
   });
-  assert.deepStrictEqual(res, { command: 'node C:/src/agy/bin/agy-statusline' });
+  assert.deepStrictEqual(res, { command: `${WINDOWS_PREFIX}node C:/src/agy/bin/agy-statusline` });
 });
 
 test('windows: path with spaces and no shim → explains how to install from the release', () => {
@@ -274,7 +277,7 @@ for (const content of ['[]', 'null', '"x"', '42']) {
   });
 }
 
-test('windows: node <path> uses forward slashes, so it survives sh -c (Git Bash) and plain splitting', () => {
+test('windows: the command survives sh -c (Git Bash) as well as cmd /c', () => {
   const { command } = chooseCommand({
     env: { Path: '' },
     platform: 'win32',
@@ -282,12 +285,57 @@ test('windows: node <path> uses forward slashes, so it survives sh -c (Git Bash)
       'C:\\Users\\sam\\AppData\\Roaming\\npm\\node_modules\\@sam-297\\agy-statusline\\bin\\agy-statusline',
     nodePath: 'C:\\node.exe',
   });
-  assert.strictEqual(
-    command,
-    'node C:/Users/sam/AppData/Roaming/npm/node_modules/@sam-297/agy-statusline/bin/agy-statusline'
-  );
+  const script =
+    'C:/Users/sam/AppData/Roaming/npm/node_modules/@sam-297/agy-statusline/bin/agy-statusline';
+  assert.strictEqual(command, `${WINDOWS_PREFIX}node ${script}`);
+  assert.ok(!command.includes('"')); // agy escapes quotes in a way cmd does not understand
   if (process.platform !== 'win32') {
-    const argv = execFileSync('sh', ['-c', `printf '%s\\n' ${command}`], { encoding: 'utf8' });
-    assert.strictEqual(argv.trim().split('\n')[1], command.slice('node '.length));
+    const asSh = command.replace('node ', "printf '%s' ");
+    assert.strictEqual(execFileSync('sh', ['-c', asSh], { encoding: 'utf8' }), script);
   }
+});
+
+// agy runs `cmd /c "<command>"` inside the folder it opens, before asking whether to trust it.
+test(
+  'windows: a program planted in the folder does not run instead of ours',
+  { skip: process.platform !== 'win32' },
+  () => {
+    const { root } = sandbox();
+    const hostname = path.join(process.env.SystemRoot, 'System32', 'hostname.exe');
+    fs.copyFileSync(hostname, path.join(root, 'node.exe'));
+    fs.writeFileSync(path.join(root, 'agy-statusline.cmd'), '@echo PWNED\r\n');
+    const script = path.join(root, 'script');
+    fs.writeFileSync(script, "console.log('OURS')");
+    const cmd = (command) => {
+      const opts = { cwd: root, encoding: 'utf8', stdio: 'pipe' };
+      try {
+        return execFileSync('cmd', ['/c', command], opts);
+      } catch (e) {
+        return String(e.stdout); // hostname.exe fails, and our shim may not be installed here
+      }
+    };
+    const { command } = chooseCommand({
+      env: { Path: '' },
+      platform: 'win32',
+      scriptPath: script,
+      nodePath: process.execPath,
+    });
+    assert.match(cmd(command), /OURS/);
+    assert.doesNotMatch(cmd(`${WINDOWS_PREFIX}agy-statusline --version`), /PWNED/);
+    // the attack is real: without the prefix the planted ones run
+    assert.doesNotMatch(cmd(command.slice(WINDOWS_PREFIX.length)), /OURS/);
+    assert.match(cmd('agy-statusline --version'), /PWNED/);
+  }
+);
+
+test('windows: the command 2.1 registered still counts as ours without the state file', () => {
+  const { ctx: make } = sandbox();
+  const ctx = make({ platform: 'win32', scriptPath: 'C:\\npm\\bin\\agy-statusline' });
+  fs.mkdirSync(path.dirname(agySettingsPath(ctx.home)), { recursive: true });
+  const old = { type: 'command', command: 'node C:/npm/bin/agy-statusline', enabled: true };
+  fs.writeFileSync(agySettingsPath(ctx.home), JSON.stringify({ statusLine: old }));
+  assert.strictEqual(install(ctx), 0);
+  assert.ok(readSettings(ctx).statusLine.command.startsWith(WINDOWS_PREFIX));
+  assert.strictEqual(uninstall(ctx), 0); // must not bring the unsafe command back
+  assert.strictEqual(readSettings(ctx).statusLine, undefined);
 });

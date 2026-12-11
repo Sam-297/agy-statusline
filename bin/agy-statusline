@@ -1,7 +1,13 @@
 #!/usr/bin/env node
 import module from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
 
-module.enableCompileCache?.(); // Node >= 22.1: caches compiled code between runs
+// Node >= 22.1: caches compiled code between runs. Not in Node's default place, the shared temp
+// folder, where another user could plant code for us to run.
+try {
+  module.enableCompileCache?.(path.resolve('/', os.homedir(), '.cache/agy-statusline/node'));
+} catch {}
 
 const args = process.argv.slice(2);
 if (args.length === 0 && !process.stdin.isTTY) {

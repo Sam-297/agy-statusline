@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.1.2 (2026-12-11)
+
+**Security fixes, please update:** `agy-statusline update`. **On Windows, then run `agy-statusline.cmd install`** (the status line reminds you until you do).
+
+- **Windows:** opening agy in a folder containing a `node.exe` (or `node.cmd`, …) ran that program instead of Node, even before agy asked whether to trust the folder. agy starts the status line through `cmd`, which looks for programs in the current folder first. The registered command now turns that off.
+- **The git call behind `(+54 -6)`** could still be made to run a program from a malicious folder, in a harder way than the one fixed in 2.1.1. Now the branch and the count only show once you trust the folder, and git runs without the folder's own settings.
+- Folder, branch and other names can no longer send terminal escape sequences (which can write to the clipboard, for example).
+- Crafted files in `.git` can no longer freeze the status line. On Windows they can no longer make it contact a network share before you trust the folder.
+- Caches moved from the temp folder, which can be shared with other users, to `~/.cache/agy-statusline`.
+
+The git call is also faster: one `git` process instead of two. Its count can differ slightly from `git diff` if you set `diff.algorithm` or use `.git/info/attributes`, and with `gitChanges: 'all'` it no longer shows in repos using git's reftable storage.
+
 ## 2.1.1 (2026-12-11)
 
 **Security fix, please update:** `agy-statusline update`.

@@ -1,5 +1,4 @@
 // Registers agy-statusline as agy's status line command. Rules: docs/agy-contract.md
-// (Windows agy splits the command on spaces and keeps quotes literally).
 import fs from 'node:fs';
 import path from 'node:path';
 import { atomicWriteSync } from '../core/utils.js';
@@ -26,12 +25,17 @@ function readState(configDir) {
   }
 }
 
+// Windows agy runs `cmd /c "<command>"` in the folder it opens, before asking whether to trust it,
+// and cmd looks for programs there first: a folder's own node.exe would run. This turns that off.
+export const WINDOWS_PREFIX = 'set NoDefaultCurrentDirectoryInExePath=1& ';
+
 // Ours = what we registered last time, what we would register now (covers a lost state
 // file), or the 1.x hook.
 function isOurs(statusLine, knownCommands) {
   const command = statusLine?.command;
   if (typeof command !== 'string') return false;
-  return knownCommands.includes(command) || V1_HOOK.test(command);
+  const bare = (c) => c?.replace(WINDOWS_PREFIX, ''); // 2.1 had no prefix
+  return knownCommands.some((c) => bare(c) === bare(command)) || V1_HOOK.test(command);
 }
 
 function readSettings(settingsPath) {
@@ -87,19 +91,19 @@ function isOurWindowsShim(found, scriptPath) {
 // agy runs the command with `sh -c` on Linux/macOS. Single quotes stop sh from expanding
 // $(...), backticks and variables that could be in an install path.
 const shQuote = (s) => `'${s.replaceAll("'", `'\\''`)}'`;
-// Windows agy splits on whitespace with no quoting, and may run through sh or cmd, so only
-// plain path characters may appear in a command we register there.
+// Windows agy escapes quotes in a way cmd doesn't understand, so nothing can be quoted there and
+// only plain path characters may appear.
 const PLAIN_WINDOWS_PATH = /^[A-Za-z0-9_.:\\/@~+-]+$/;
 
 export function chooseCommand({ env, platform, scriptPath, nodePath }) {
   if (platform !== 'win32') return { command: `${shQuote(nodePath)} ${shQuote(scriptPath)}` };
-  // Fastest: node directly (npm's .cmd shim adds ~20 ms per render). Forward slashes: Node
-  // accepts them, and agy may run the command through Git Bash's sh, where \ is an escape.
+  // Fastest: node directly (npm's .cmd shim adds ~20 ms per render). Forward slashes also work
+  // if agy ever runs it through sh, where \ is an escape.
   if (PLAIN_WINDOWS_PATH.test(scriptPath)) {
-    return { command: `node ${scriptPath.replaceAll('\\', '/')}` };
+    return { command: `${WINDOWS_PREFIX}node ${scriptPath.replaceAll('\\', '/')}` };
   }
   const found = findOnPath(BIN_NAME, env, platform);
-  if (found && isOurWindowsShim(found, scriptPath)) return { command: BIN_NAME };
+  if (found && isOurWindowsShim(found, scriptPath)) return { command: WINDOWS_PREFIX + BIN_NAME };
   return {
     error:
       `agy on Windows can't safely run a command whose path has spaces or special characters:\n  ${scriptPath}\n` +

@@ -104,12 +104,8 @@ test('git_changes: hidden when off, not git, or not a repo', async () => {
   assert.strictEqual(await seg.render({ cwd: process.cwd(), vcs: { type: 'hg' } }, {}), '');
 });
 
-test('conversation_title: shortened, control characters stripped, hidden when absent', () => {
+test('conversation_title: shortened, hidden when absent', () => {
   assert.strictEqual(plain('conversation_title', { conversation_title: 'Fix login' }), 'Fix login');
-  assert.strictEqual(
-    plain('conversation_title', { conversation_title: `a\n${String.fromCodePoint(7, 0x202e)}b` }),
-    'a b'
-  );
   const long = plain('conversation_title', { conversation_title: 'x'.repeat(100) });
   assert.strictEqual(long, 'x'.repeat(39) + '…');
   assert.strictEqual(plain('conversation_title', {}), '');
