@@ -23,7 +23,7 @@ agy-statusline install
 
 Restart agy. `install` points agy's `statusLine` setting at `agy-statusline` and remembers what was there before.
 
-**Update:** type `!agy-statusline update` in agy (Windows: `!agy-statusline.cmd update`), or run it in a terminal without the `!`. Rerunning the `npm i -g …` line above does the same. Once a day, agy-statusline checks GitHub in the background for a new release and shows a second line when there is one. Turn that off with `updateCheck: false` in your config.
+**Update:** type `!agy-statusline update` in agy, or run it in a terminal without the `!`. On Windows, run `agy-statusline.cmd update` in a terminal outside your project folder instead (an editor's terminal usually opens inside it): Windows looks for programs in the current folder first. Rerunning the `npm i -g …` line above does the same. Once a day, agy-statusline checks GitHub in the background for a new release and shows a second line when there is one. Turn that off with `updateCheck: false` in your config.
 
 **Uninstall:** `agy-statusline uninstall`, then `npm rm -g @sam-297/agy-statusline`.
 

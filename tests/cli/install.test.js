@@ -113,6 +113,28 @@ test('windows: path with spaces → bare command through our npm shim on PATH', 
   assert.deepStrictEqual(res, { command: `${WINDOWS_PREFIX}agy-statusline` });
 });
 
+test("windows: a version manager's node shim is not used: it obeys files in the open folder", () => {
+  const scriptPath = 'C:\\npm\\bin\\agy-statusline';
+  const command = (nodePath) =>
+    chooseCommand({ env: { Path: '' }, platform: 'win32', scriptPath, nodePath }).command;
+  const script = 'C:/npm/bin/agy-statusline';
+  for (const [nodePath, node] of [
+    [
+      'C:\\Users\\x\\AppData\\Local\\Volta\\tools\\image\\node\\22.1.0\\node.exe',
+      'C:/Users/x/AppData/Local/Volta/tools/image/node/22.1.0/node.exe',
+    ],
+    [
+      'C:\\Users\\x\\.proto\\tools\\node\\22.1.0\\node.exe',
+      'C:/Users/x/.proto/tools/node/22.1.0/node.exe',
+    ],
+    ['C:\\mise\\installs\\node\\22\\node.exe', 'C:/mise/installs/node/22/node.exe'],
+    ['C:\\Program Files\\nodejs\\node.exe', 'node'],
+    ['C:\\Users\\x\\fnm_multishells\\1_2\\node.exe', 'node'], // gone when its shell closes
+  ]) {
+    assert.strictEqual(command(nodePath), `${WINDOWS_PREFIX}${node} ${script}`);
+  }
+});
+
 test("windows: someone else's agy-statusline on PATH is not used", () => {
   const { root } = sandbox();
   const other = path.join(root, 'other');

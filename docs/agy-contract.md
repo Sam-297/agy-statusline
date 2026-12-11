@@ -66,7 +66,7 @@ If you change behavior based on this doc, re-verify it first: agy updates itself
 | `model` | `null` at startup, then `{ id, display_name, effort? }` | e.g. `"Claude Opus 4.6 (Thinking)"`. 1.5.19: never `null`, and `display_name` is there from the first call. `effort` (e.g. `"xhigh"`) shows up a moment later |
 | `version` | `"1.2.3"`, `""` at startup | agy version |
 | `product` | `"antigravity"` | |
-| `agent_state` | `authenticating` → `initializing` → `idle` / `working` | stays at the first two while agy asks whether to trust the folder (checked on Linux and Windows, 1.5.29) |
+| `agent_state` | `authenticating` → `initializing` → `idle` / `working` | stays at the first two while agy asks whether to trust the folder (checked on Linux and Windows, 1.5.29). agy's code also has `tool_use`, `reviewing`, and `error` (a bad value in its settings.json, shown *before* the trust question) |
 | `context_window.total_input_tokens` / `total_output_tokens` | number | cumulative |
 | `context_window.context_window_size` | `250000`, `1048576` for Gemini 4 (1.5.19) | `0` at startup |
 | `context_window.used_percentage` / `remaining_percentage` | float | |

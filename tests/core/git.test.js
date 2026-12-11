@@ -511,6 +511,17 @@ test('network paths are recognised, so a planted .git file cannot send us to one
 });
 
 // A repo with a changed a.txt, whose index also lists a file under any name we like.
+test("a parent folder's .git counts only if it's the user's own", () => {
+  const repo = write(tempDir(), { '.git/HEAD': 'ref: refs/heads/main\n', 'sub/a.txt': '' });
+  const sub = path.join(repo, 'sub');
+  const { uid } = fs.statSync(path.join(repo, '.git'));
+  const found = (dir, as) => findGitDir(dir, as) !== null;
+  assert.strictEqual(found(sub, uid), true);
+  assert.strictEqual(found(sub, uid + 1), false); // planted by someone else: /tmp/.git
+  assert.strictEqual(found(repo, uid + 1), true); // the folder the user trusted
+  assert.strictEqual(readGitBranch(sub), 'main');
+});
+
 function repoWithIndexEntry(name) {
   const { root, git } = tempRepo();
   const placeholder = 'A'.repeat(name.length); // sorts before a.txt, as git requires

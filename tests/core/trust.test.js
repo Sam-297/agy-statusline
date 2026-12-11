@@ -28,12 +28,15 @@ test("the folder's git data is left alone until the user trusts the folder", asy
     getBranch({ cwd, agent_state }) !== null,
     stripAnsi(await resolveSegment('git_changes').render({ cwd, agent_state }, {})),
   ];
-  // what agy sends while it asks "Do you trust this folder?"
-  for (const state of ['authenticating', 'initializing', undefined, '']) {
+  // what agy sends before it has asked "Do you trust this folder?" ('error': its settings.json has
+  // a bad value), and what a later agy might
+  for (const state of ['authenticating', 'initializing', 'error', 'new-state', undefined, '']) {
     assert.deepStrictEqual(await see(state), [false, ''], String(state));
   }
   assert.deepStrictEqual(await see('idle'), [true, '(+1 -0)']);
-  assert.deepStrictEqual(await see('working'), [true, '(+1 -0)']);
+  for (const state of ['working', 'tool_use', 'reviewing']) {
+    assert.deepStrictEqual(await see(state), [true, '(+1 -0)'], state);
+  }
 });
 
 test('a folder name with a text-direction mark still finds its files', () => {

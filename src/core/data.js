@@ -41,11 +41,12 @@ export function getCwdName(payload) {
   return clean(cwd.split(/[\\/]/).filter(Boolean).pop() || cwd);
 }
 
-// agy already shows the status line while it asks "Do you trust this folder?", and until it's
-// answered agent_state is one of these two.
+// agy already shows the status line before it has asked "Do you trust this folder?", with
+// agent_state authenticating, initializing, or error (a bad value in its settings.json). Only these
+// mean the folder is trusted; a state a later agy adds counts as not trusted.
+const TRUSTED_STATES = new Set(['idle', 'working', 'tool_use', 'reviewing']);
 export function isTrusted(payload) {
-  const state = payload?.agent_state;
-  return Boolean(state) && state !== 'authenticating' && state !== 'initializing';
+  return TRUSTED_STATES.has(payload?.agent_state);
 }
 
 export function getBranch(payload) {

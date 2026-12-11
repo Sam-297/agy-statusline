@@ -67,7 +67,7 @@ export async function renderFromInput(
       const config = await loadConfig(configPath);
       // not set by the command 2.1 registered (see WINDOWS_PREFIX in cli/install.js)
       if (platform === 'win32' && !env.NoDefaultCurrentDirectoryInExePath && !fixCommand()) {
-        config.warnings.push('security fix: type !agy-statusline.cmd install');
+        config.warnings.push('security fix: outside this folder, run agy-statusline.cmd install');
       }
       output = await renderStatusLine(payload, config, { env });
       const text = notice({

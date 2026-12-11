@@ -109,10 +109,11 @@ export function updateNotice({
       version &&
       compareVersions(cache.latest, version) > 0
     ) {
-      // PowerShell blocks the .ps1 shim by default
-      const command = platform === 'win32' ? 'agy-statusline.cmd update' : 'agy-statusline update';
-      // `!` runs a command straight from agy's prompt
-      return `↑ agy-statusline ${cache.latest} available · type !${command}`;
+      // `!` runs a command straight from agy's prompt. On Windows not: cmd, and npm's shim, look for
+      // programs in the open folder first. (.cmd: PowerShell blocks the .ps1 shim.)
+      return platform === 'win32'
+        ? `↑ agy-statusline ${cache.latest} · outside this folder, run agy-statusline.cmd update`
+        : `↑ agy-statusline ${cache.latest} available · type !agy-statusline update`;
     }
   } catch {}
   return '';

@@ -54,7 +54,13 @@ test('updateNotice: shows only for a newer cached release; starts a check when s
     updateNotice(opts),
     /^↑ agy-statusline 2\.2\.0 available · type !agy-statusline update$/
   );
-  assert.match(updateNotice({ ...opts, platform: 'win32' }), /type !agy-statusline\.cmd update$/);
+  // not `!` on Windows: cmd would run an agy-statusline.cmd planted in the open folder
+  assert.match(
+    updateNotice({ ...opts, platform: 'win32' }),
+    /^↑ agy-statusline 2\.2\.0 · outside this folder, run agy-statusline\.cmd update$/
+  );
+  const longest = updateNotice({ ...opts, platform: 'win32' }).replace('2.2.0', '22.22.22');
+  assert.ok(longest.length <= 78, 'fits 80 columns: cut off, it would lose the safe part');
   assert.strictEqual(started, 1); // fresh cache: no new check
 
   fs.writeFileSync(

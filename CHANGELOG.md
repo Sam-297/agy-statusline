@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.1.4 (2026-12-11)
+
+**Security fixes, please update:** `agy-statusline update`. On Windows, run `agy-statusline.cmd update` in a terminal outside your project folder.
+
+- When agy's own `settings.json` has an invalid value, agy shows the status line before asking whether to trust the folder, with a state 2.1.3 took for trusted. The branch and the `(+54 -6)` count now wait for the trust question in that case too.
+- **Windows with Volta, proto or mise:** the `node` these put on PATH reads settings from the open folder, and Volta's can be made to run a program from there, before you trust the folder. agy-statusline now registers the real Node instead. **Run `agy-statusline.cmd install` once after updating.**
+- **Windows:** the update notice no longer says to type the command in agy with `!`. Windows looks for programs in the current folder first, so a folder could have run its own `agy-statusline.cmd`, or `node`, instead.
+- A `.git` in a folder above the one you opened is only used if it's yours. On a shared computer, someone else could put one in `/tmp` or `C:\`.
+
 ## 2.1.3 (2026-12-11)
 
 - **Windows: updating takes one step.** Coming from 2.1.1 or older, the launch command that 2.1.2 made safe is now replaced automatically, so you don't need to run `agy-statusline.cmd install`.

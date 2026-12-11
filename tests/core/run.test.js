@@ -73,7 +73,10 @@ test('renderFromInput: on Windows, an old registered command is replaced, or ask
     return stripAnsi(await renderFromInput('{"terminal_width":200}', opts));
   };
   assert.strictEqual(await render('win32', {}, true), 'line');
-  assert.match(await render('win32', {}, false), /^line .*!agy-statusline\.cmd install/);
+  assert.match(
+    await render('win32', {}, false),
+    /^line .*: outside this folder, run agy-statusline\.cmd install$/
+  );
   assert.strictEqual(calls, 2);
   const safe = { NoDefaultCurrentDirectoryInExePath: '1' };
   assert.strictEqual(await render('win32', safe, false), 'line');

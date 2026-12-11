@@ -94,13 +94,20 @@ const shQuote = (s) => `'${s.replaceAll("'", `'\\''`)}'`;
 // Windows agy escapes quotes in a way cmd doesn't understand, so nothing can be quoted there and
 // only plain path characters may appear.
 const PLAIN_WINDOWS_PATH = /^[A-Za-z0-9_.:\\/@~+-]+$/;
+// Version managers whose `node` on PATH picks a version, or runs programs (Volta's hooks), from
+// files in the current folder. Their real node.exe is registered instead.
+const NODE_SHIMS = /[\\/](volta|\.proto|mise)[\\/]/i;
+const slashes = (p) => p.replaceAll('\\', '/');
 
 export function chooseCommand({ env, platform, scriptPath, nodePath }) {
   if (platform !== 'win32') return { command: `${shQuote(nodePath)} ${shQuote(scriptPath)}` };
   // Fastest: node directly (npm's .cmd shim adds ~20 ms per render). Forward slashes also work
   // if agy ever runs it through sh, where \ is an escape.
   if (PLAIN_WINDOWS_PATH.test(scriptPath)) {
-    return { command: `${WINDOWS_PREFIX}node ${scriptPath.replaceAll('\\', '/')}` };
+    const ownNode = NODE_SHIMS.test(nodePath) && PLAIN_WINDOWS_PATH.test(nodePath);
+    return {
+      command: `${WINDOWS_PREFIX}${ownNode ? slashes(nodePath) : 'node'} ${slashes(scriptPath)}`,
+    };
   }
   const found = findOnPath(BIN_NAME, env, platform);
   if (found && isOurWindowsShim(found, scriptPath)) return { command: WINDOWS_PREFIX + BIN_NAME };
