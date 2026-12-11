@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { getBranch, getCwd, getCwdName } from '../../src/core/data.js';
+import { readGitChanges } from '../../src/core/git.js';
 import { parsePayload } from '../../src/core/parser.js';
 import { resolveSegment } from '../../src/core/segments.js';
 import { stripAnsi } from '../../src/core/width.js';
@@ -21,6 +22,8 @@ function changedRepo() {
 
 test("the folder's git data is left alone until the user trusts the folder", async () => {
   const cwd = changedRepo();
+  // cached first, so that a slow git can't change the outcome
+  assert.ok(await readGitChanges(cwd, 'unstaged', { deadlineMs: 20_000 }));
   const see = async (agent_state) => [
     getBranch({ cwd, agent_state }) !== null,
     stripAnsi(await resolveSegment('git_changes').render({ cwd, agent_state }, {})),
